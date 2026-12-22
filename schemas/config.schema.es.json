@@ -338,6 +338,12 @@
             },
             "coolingOnly": {
               "type": "boolean"
+            },
+            "verticalSteps": {
+              "type": "boolean"
+            },
+            "horizontalSteps": {
+              "type": "boolean"
             }
           }
         }
@@ -674,6 +680,22 @@
               "flex": "1 1 50%",
               "title": "Oscilación horizontal",
               "description": "Solo para aletas horizontales motorizadas.",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].verticalSteps",
+              "flex": "1 1 50%",
+              "title": "Botones de dirección arriba y abajo",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].horizontalSteps",
+              "flex": "1 1 50%",
+              "title": "Botones de dirección izquierda y derecha",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
               }

@@ -69,6 +69,8 @@ export interface DeviceConfig {
   horizontalSwing?: boolean;
   verticalAngles?: boolean;
   horizontalAngles?: boolean;
+  verticalSteps?: boolean;
+  horizontalSteps?: boolean;
   coolingOnly?: boolean;
   silentTimeRange?: string;
 }

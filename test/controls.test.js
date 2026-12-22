@@ -254,7 +254,7 @@ test('cooling-only removes Heat and Auto, ignores remote Heat and restores cache
 
 const flags = [
   'autoFan', 'indoorFan', 'quietFan', 'turboFan', 'displayLight', 'xFanSwitch', 'sleepMode', 'health', 'energySaving',
-  'dryMode', 'verticalSwing', 'horizontalSwing', 'verticalAngles', 'horizontalAngles', 'coolingOnly', 'fanControlEnabled',
+  'dryMode', 'verticalSwing', 'horizontalSwing', 'verticalAngles', 'horizontalAngles', 'verticalSteps', 'horizontalSteps', 'coolingOnly', 'fanControlEnabled',
 ];
 
 test('all configuration languages expose every option exactly once and default to disabled', () => {
@@ -282,7 +282,7 @@ test('Homebridge cache round trip preserves original identity and reuses every s
   setup(config, {}, restored);
   assert.equal(restored.UUID, accessory.UUID);
   assert.deepEqual(ids(restored), ids(accessory));
-  assert.equal(restored.services.filter(s => s.UUID === S.Switch.UUID).length, 21);
+  assert.equal(restored.services.filter(s => s.UUID === S.Switch.UUID).length, 25);
   assert.equal(restored.getService(S.HeaterCooler).isPrimaryService, true);
   setup({}, {}, restored);
   assert.deepEqual(ids(restored), ids(setup().accessory));
@@ -389,4 +389,45 @@ test('Fan Speed migrates cached names in place and publishes five manual steps',
   fan.updateCharacteristic(C.ConfiguredName, 'My Fan');
   setup(config, {}, accessory);
   assert.equal(fan.getCharacteristic(C.ConfiguredName).value, 'My Fan');
+});
+
+test('direction buttons step out of swing, stop at limits and follow remote changes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const config = { verticalSteps: true, horizontalSteps: true, verticalSwing: true, horizontalSwing: true };
+  const { reply, sent, poll, toggle } = setup(config, { SwUpDn: 1, SwingLfRig: 1 });
+  const tap = async (id, expected) => {
+    const button = toggle(id);
+    const change = button.handleSetRequest(true);
+    assert.deepEqual(sent.at(-1), expected);
+    reply();
+    await change;
+    t.mock.timers.tick(350);
+    assert.equal(button.value, false);
+  };
+  await tap('airUp', { SwUpDn: 3 });
+  assert.equal(toggle('verticalSwing').value, false);
+  assert.equal(toggle('horizontalSwing').value, true);
+  await tap('airUp', { SwUpDn: 2 });
+  await toggle('airUp').handleSetRequest(true);
+  assert.equal(sent.length, 2);
+  await tap('airDown', { SwUpDn: 3 });
+  await tap('airRight', { SwingLfRig: 5 });
+  poll({ SwUpDn: 6, SwingLfRig: 3 });
+  await tap('airLeft', { SwingLfRig: 2 });
+  await tap('airUp', { SwUpDn: 5 });
+});
+
+test('vertical steps work independently and reject missing fields, off and device errors', async () => {
+  const { toggle, poll, reply, sent } = setup({ verticalSteps: true }, { Pow: 0 });
+  assert.equal(toggle('airRight'), undefined);
+  const down = () => toggle('airDown').handleSetRequest(true);
+  await assert.rejects(down());
+  poll({ SwUpDn: -1 });
+  await assert.rejects(down());
+  assert.equal(sent.length, 0);
+  poll({ SwUpDn: 4 });
+  const press = down();
+  reply(undefined, 500);
+  await assert.rejects(press);
+  assert.equal(toggle('airDown').value, false);
 });

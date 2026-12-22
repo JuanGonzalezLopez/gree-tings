@@ -28,6 +28,7 @@ For a discovered device without an entry, use its existing MAC from the UI or de
 | `energySaving` | Enable in Cool | SvSt |
 | `dryMode` | Switch a running unit to Dry. Turning Dry off selects Cool. Dry clears active Quiet, Turbo and energy saving. HeaterCooler appears inactive in Dry. | Mod 2 or 1 |
 | `verticalSwing` / `horizontalSwing` | Independent full swing switches. Off selects the default position. Partial vertical oscillation also reads as on. | SwUpDn / SwingLfRig 1 or 0 |
+| `verticalSteps` / `horizontalSteps` | Adds Air Up and Air Down or Air Left and Air Right. Each press selects an adjacent fixed position and resets the button. The first press during swing or default starts one step from center. Further presses stop at the end positions. | SwUpDn / SwingLfRig 2 through 6 |
 | `verticalAngles` / `horizontalAngles` | Each adds five named positions, highest to lowest or left to right. Selecting one replaces swing or the previous position. Off returns to default. | Same vane fields, 2 through 6 |
 | `coolingOnly` | Only Cool is offered on HeaterCooler. Removes the heating threshold and operating-mode Auto, which could call for heat. Auto Fan remains available. Remote Heat or Auto appears inactive. Selecting climate power again requests Cool. | No hardware change just from enabling the option |
 

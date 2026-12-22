@@ -76,11 +76,40 @@ export class Controls {
     this.addSwitch(swing, id + 'Swing', label + ' Swing', [code],
       () => this.state[code] === value.full || (field === swingVertical && (this.state[code] as number) >= value.swingLowest),
       on => ({ [code]: on ? value.full : value.default }));
-    const first = field === swingVertical ? value.fixedHighest : value.left;
+    const vertical = field === swingVertical;
+    const first = vertical ? value.fixedHighest : value.left;
+    const steps = vertical ? this.config.verticalSteps : this.config.horizontalSteps;
+    this.directionStep(steps, vertical ? 'Up' : 'Left', code, first, -1);
+    this.directionStep(steps, vertical ? 'Down' : 'Right', code, first, 1);
     names.forEach((name, index) => {
       const position = first + index;
       this.addSwitch(angles, id + position, label + ' ' + name, [code],
         () => this.state[code] === position, on => ({ [code]: on ? position : value.default }));
+    });
+  }
+
+  // The protocol reports a swing range, not the instantaneous blade position.
+  // When moving out of swing or default, take one step from the center.
+  private directionStep(enabled: boolean | undefined, direction: string, code: string, first: number, delta: number) {
+    const service = this.service(enabled, this.platform.Service.Switch, 'air' + direction, 'Air ' + direction);
+    if (!service) {
+      return;
+    }
+    const button = service.getCharacteristic(this.platform.Characteristic.On);
+    button.updateValue(false).onGet(() => false).onSet(async on => {
+      if (!on) {
+        return;
+      }
+      this.checkChange([code]);
+      const current = this.state[code] as number;
+      const last = first + 4;
+      const base = current >= first && current <= last ? current : first + 2;
+      const target = Math.min(last, Math.max(first, base + delta));
+      if (target !== current) {
+        await this.write({ [code]: target });
+      }
+      // HomeKit commits On after the setter resolves. Reset after that commit.
+      setTimeout(() => button.updateValue(false), 300);
     });
   }
 
@@ -174,7 +203,8 @@ export class Controls {
   }
 
   get enabled() {
-    return this.refresh.length > 0 || this.config.coolingOnly === true;
+    return this.refresh.length > 0 || this.config.coolingOnly === true ||
+      this.config.verticalSteps === true || this.config.horizontalSteps === true;
   }
 
   private get quiet() {
