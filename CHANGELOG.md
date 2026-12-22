@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.2-airmax.1
+
+- Add optional Auto Fan, manual indoor speed, Quiet, Turbo, auxiliary switches, Dry, airflow presets and a cooling-only target.
+- Reuse existing polls, socket, identifiers and temperature handling. Confirm commands on opted-in devices.
+- Include UI options in every language, mocked Homebridge 2.6 tests and a local package workflow.
+- See [Airmax notes](AIRMAX.md) for current behavior. Older entries describe upstream releases.
+
 ## [2.3.2] - 2026-05-08
 
 **<ins>Reminders:</ins>**

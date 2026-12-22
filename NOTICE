@@ -1,0 +1,7 @@
+Airmax fork of homebridge-gree-ac 2.3.2
+Original author Peter Eiben
+https://github.com/eibenp/homebridge-gree-airconditioner
+
+Modified by JuanGonzalezLopez for the Airmax branch under Apache-2.0.
+The fork adds optional HAP services, command feedback, configuration fields,
+tests and installation notes. See CHANGELOG.md and the Git history for changes.

@@ -1,19 +1,16 @@
 {
   "name": "homebridge-gree-ac",
-  "displayName": "GREE Air Conditioner",
+  "displayName": "GREE Air Conditioner (Airmax fork)",
   "type": "module",
-  "version": "2.3.2",
+  "version": "2.3.2-airmax.1",
   "private": true,
-  "description": "Control GREE Air Conditioners from Homebridge",
+  "description": "Opt-in indoor fan speed and additional controls for the GREE Air Conditioner Homebridge platform",
   "author": "Peter Eiben",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/eibenp/homebridge-gree-airconditioner#readme",
+  "homepage": "https://github.com/JuanGonzalezLopez/homebridge-gree-airconditioner/tree/airmax",
   "repository": {
     "type": "git",
-    "url": "https://github.com/eibenp/homebridge-gree-airconditioner.git"
-  },
-  "bugs": {
-    "url": "https://github.com/eibenp/homebridge-gree-airconditioner/issues"
+    "url": "https://github.com/JuanGonzalezLopez/homebridge-gree-airconditioner.git"
   },
   "keywords": [
     "homebridge-plugin",
@@ -36,7 +33,8 @@
     "prepublishOnly": "npm run lint && npm run build",
     "watch": "npm run build && npm link && nodemon",
     "global": "npm run build && npm link",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node --test",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "homebridge-lib": "^8.0.1"
@@ -56,5 +54,14 @@
   "funding": {
     "type": "paypal",
     "url": "https://paypal.me/eibenp"
-  }
+  },
+  "files": [
+    "dist",
+    "config.schema.json",
+    "schemas",
+    "AIRMAX.md",
+    "DEPLOYMENT.md",
+    "CHANGELOG.md",
+    "NOTICE"
+  ]
 }

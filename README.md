@@ -1,3 +1,11 @@
+# GREE Air Conditioner for Airmax
+
+This branch is an independent fork of [Peter Eiben's plugin](https://github.com/eibenp/homebridge-gree-airconditioner), based on the published 2.3.2 package. The fork is distributed as a local tarball. The verification badge, registry links and installation instructions below refer to upstream.
+
+**Start with [Auto Fan and other controls](AIRMAX.md)** for configuration, compatibility, protocol choices, testing and maintenance. See [APT deployment and rollback](DEPLOYMENT.md) before installing. All new features are off by default. Keep the same child bridge and a single plugin instance.
+
+---
+
 <span align="center">
 
 # Homebridge GREE Air Conditioner Platform Plugin
