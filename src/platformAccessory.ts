@@ -1560,18 +1560,20 @@ export class GreeAirConditioner {
     if (hcActive) {
       const maxSpeed = this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).props.maxValue ||
         this.deviceConfig.speedSteps + 3;
-      if (props.includes(commands.quietMode.code) && this.quietMode === commands.quietMode.value.on) {
+      const speedChanged = this.controls && [commands.quietMode.code, commands.powerfulMode.code, commands.speed.code]
+        .some(key => props.includes(key));
+      if ((speedChanged || props.includes(commands.quietMode.code)) && this.quietMode === commands.quietMode.value.on) {
         // quietMode -> on
         this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Heater-Cooler Rotation Speed) -> 1 (quiet)`);
         this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).updateValue(1);
         this.accessory.context.HeaterCoolerRotationSpeed = 1;
-      } else if (props.includes(commands.powerfulMode.code) && this.powerfulMode === commands.powerfulMode.value.on) {
+      } else if ((speedChanged || props.includes(commands.powerfulMode.code)) && this.powerfulMode === commands.powerfulMode.value.on) {
         // powerfulMode -> on
         this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Heater-Cooler Rotation Speed) ->`,
           `${maxSpeed.toString()} (powerful)`);
         this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).updateValue(maxSpeed);
         this.accessory.context.HeaterCoolerRotationSpeed = maxSpeed;
-      } else if (props.includes(commands.speed.code)) {
+      } else if (speedChanged || props.includes(commands.speed.code)) {
         let speedValue = 2; // default: auto
         switch (this.speed) {
         case commands.speed.value.low:

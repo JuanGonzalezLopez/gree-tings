@@ -121,3 +121,53 @@ test('default setup preserves upstream slider, temperature and service identity'
   setup({}, {}, accessory);
   assert.equal(accessory.getService(S.Switch), undefined);
 });
+
+test('Quiet, Turbo, Auto and manual speed replace each other without changing COOL', async () => {
+  const { sent, toggle, reply, hc } = setup({ autoFan: true, quietFan: true, turboFan: true });
+  for (const [id, command, position] of [
+    ['quietFan', { Quiet: 2, WdSpd: 1 }, 1],
+    ['turboFan', { Quiet: 0, Tur: 1, WdSpd: 5 }, 8],
+    ['autoFan', { Tur: 0, WdSpd: 0 }, 2],
+  ]) {
+    const change = toggle(id).handleSetRequest(true);
+    assert.deepEqual(sent.at(-1), command);
+    reply();
+    await change;
+    assert.equal(hc.getCharacteristic(C.RotationSpeed).value, position);
+    for (const other of ['autoFan', 'quietFan', 'turboFan']) {
+      assert.equal(toggle(other).value, other === id);
+    }
+  }
+  reply({ Tur: 1 });
+  reply({ Tur: 0 });
+  assert.equal(hc.getCharacteristic(C.RotationSpeed).value, 2);
+});
+
+for (const speedSteps of [3, 5]) {
+  test('indoor slider remains separate from cached fan-only mode, ' + speedSteps + ' steps', async () => {
+    const config = { indoorFan: true, speedSteps };
+    const { accessory } = setup(config);
+    const manual = accessory.getServiceById(S.Fan, 'gree-indoorFan');
+    const { sent, reply, poll } = setup({ ...config, fanControlEnabled: true }, { WdSpd: 0 }, accessory);
+    const legacy = accessory.services.find(s => s.UUID === S.Fanv2.UUID && !s.subtype);
+    assert.ok(legacy);
+    const active = manual.getCharacteristic(C.On);
+    const slider = manual.getCharacteristic(C.RotationSpeed);
+    const both = Promise.all([active.handleSetRequest(true), slider.handleSetRequest(80)]);
+    assert.deepEqual(sent, [{ WdSpd: speedSteps === 3 ? 3 : 4 }]);
+    reply();
+    await both;
+    assert.equal(legacy.getCharacteristic(C.Active).value, 0);
+    const release = active.handleSetRequest(false);
+    await Promise.resolve();
+    assert.deepEqual(sent[1], { WdSpd: 0 });
+    reply();
+    await release;
+    poll({ Mod: 3, WdSpd: 5 });
+    assert.equal(slider.value, 100);
+    assert.equal(legacy.getCharacteristic(C.Active).value, 1);
+    setup({ fanControlEnabled: true }, {}, accessory);
+    assert.equal(accessory.getService(S.Fanv2), legacy);
+    assert.equal(accessory.getServiceById(S.Fan, 'gree-indoorFan'), undefined);
+  });
+}

@@ -24,6 +24,89 @@ export class Controls {
   ) {
     this.addSwitch(config.autoFan, 'autoFan', 'Auto Fan', [speed.code],
       () => this.automatic, on => this.fanSpeed(on ? speed.value.auto : this.manual));
+    this.addSwitch(config.quietFan, 'quietFan', 'Quiet Fan', [quietMode.code, speed.code],
+      () => this.state[quietMode.code] === quietMode.value.on, on => this.override(quietMode, on));
+    this.addSwitch(config.turboFan, 'turboFan', 'Turbo Fan', [powerfulMode.code, speed.code],
+      () => this.state[powerfulMode.code] === powerfulMode.value.on && !this.state[quietMode.code], on => this.override(powerfulMode, on));
+    this.indoorFan();
+  }
+
+  private override(field: typeof quietMode, on: boolean) {
+    if (!on) {
+      return this.fanSpeed(this.manual);
+    }
+    this.require([mode.value.cool, mode.value.heat].includes(this.state[mode.code] as number));
+    const cmd = this.fanSpeed(field === quietMode ? speed.value.low : speed.value.high);
+    cmd[field.code] = field.value.on;
+    return cmd;
+  }
+
+  private get steps() {
+    const values = speed.value;
+    return this.config.speedSteps === 3 ? [values.low, values.medium, values.high] :
+      [values.low, values.mediumLow, values.medium, values.mediumHigh, values.high];
+  }
+
+  // Use Fan (On) so upstream's unsubtyped Fanv2 is unambiguous even on rollback.
+  // On means manual override. Releasing it restores automatic speed.
+  // Home may send On and RotationSpeed in the same write request.
+  private indoorFan() {
+    const fan = this.service(this.config.indoorFan, this.platform.Service.Fan, 'indoorFan', 'Manual Fan Speed');
+    if (!fan) {
+      return;
+    }
+    const c = this.platform.Characteristic;
+    const active = fan.getCharacteristic(c.On);
+    const rotation = fan.getCharacteristic(c.RotationSpeed).setProps({ minStep: 1 });
+    const fields = [speed.code];
+    const steps = this.steps;
+    const percent = () => {
+      const index = steps.indexOf(this.state[speed.code] as number);
+      return this.state[power.code] && !this.state[quietMode.code] && !this.state[powerfulMode.code] ?
+        Math.round(100 * (index + 1) / steps.length) : 0;
+    };
+    const isActive = () => percent() > 0;
+    const select = async (value: number) => {
+      this.check(fields);
+      this.require(this.state[power.code] === power.value.on);
+      if (value !== this.state[speed.code] || this.state[quietMode.code] || this.state[powerfulMode.code]) {
+        await this.write(this.fanSpeed(value));
+      }
+    };
+    let slider: Promise<void> | undefined;
+    active.onGet(() => {
+      this.check(fields);
+      return isActive();
+    }).onSet(async value => {
+      await Promise.resolve();
+      if (slider) {
+        return slider;
+      }
+      if (value !== isActive()) {
+        await select(value ? this.manual : speed.value.auto);
+      }
+    });
+    rotation.onGet(() => {
+      this.check(fields);
+      return percent();
+    }).onSet(async value => {
+      const index = Math.max(1, Math.round(Number(value) * steps.length / 100)) - 1;
+      const task = select(value ? steps[index] : speed.value.auto);
+      slider = task;
+      try {
+        await task;
+      } finally {
+        if (slider === task) {
+          slider = undefined;
+        }
+      }
+    });
+    this.refresh.push(() => {
+      if (this.supported(fields)) {
+        active.updateValue(isActive());
+        rotation.updateValue(percent());
+      }
+    });
   }
 
   get enabled() {
@@ -46,7 +129,7 @@ export class Controls {
     return cmd;
   }
 
-  private service(enabled: boolean | undefined, type: typeof Service.Switch | typeof Service.Fanv2, id: string, label: string) {
+  private service(enabled: boolean | undefined, type: typeof Service.Switch | typeof Service.Fan, id: string, label: string) {
     const subtype = 'gree-' + id;
     const existing = this.accessory.getServiceById(type, subtype);
     if (enabled !== true) {
@@ -155,7 +238,7 @@ export class Controls {
       this.lastPoll = Date.now();
     }
     const value = this.state[speed.code] as number;
-    if (!this.state[quietMode.code] && !this.state[powerfulMode.code] && [1, 2, 3, 4, 5].includes(value)) {
+    if (!this.state[quietMode.code] && !this.state[powerfulMode.code] && this.steps.includes(value)) {
       this.manual = value;
     }
     for (const entry of this.pending) {

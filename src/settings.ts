@@ -55,6 +55,9 @@ export interface DeviceConfig {
   ip?: string;
   fanControlEnabled?: boolean;
   autoFan?: boolean;
+  quietFan?: boolean;
+  turboFan?: boolean;
+  indoorFan?: boolean;
   silentTimeRange?: string;
 }
 
