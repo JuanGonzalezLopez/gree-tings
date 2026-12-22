@@ -74,20 +74,6 @@ export class GreeAirConditioner {
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature).props.minValue?.toString(),
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature).props.maxValue?.toString(),
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature).props.minStep?.toString());
-    // Heating Threshold Temperature Characteristic
-    // minValue / maxValue usually generates error messages in debug log:
-    // "Characteristic 'Heating Threshold Temperature': characteristic was supplied illegal value ..."
-    // this is not a problem, this is information only that GREE is more restricitive than Apple's default
-    this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature)
-      .setProps({
-        minStep: this.deviceConfig.temperatureStepSize,
-        minValue: Math.max(this.deviceConfig.minimumTargetTemperature, TEMPERATURE_LIMITS.heatingMinimum),
-        maxValue: Math.min(this.deviceConfig.maximumTargetTemperature, TEMPERATURE_LIMITS.heatingMaximum),
-      });
-    this.platform.log.debug(`[${this.getDeviceLabel()}] HeatingThresholdTemperature - minValue: %s, maxValue: %s, minStep: %s`,
-      this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature).props.minValue?.toString(),
-      this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature).props.maxValue?.toString(),
-      this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature).props.minStep?.toString());
     // Rotation Speed Characteristic
     this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed)
       .setProps({
@@ -98,6 +84,32 @@ export class GreeAirConditioner {
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).props.minValue?.toString(),
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).props.maxValue?.toString(),
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.RotationSpeed).props.minStep?.toString());
+  }
+
+  private configureTargets() {
+    const service = this.HeaterCooler!;
+    const c = this.platform.Characteristic;
+    const target = service.getCharacteristic(c.TargetHeaterCoolerState);
+    const { COOL, AUTO, HEAT } = c.TargetHeaterCoolerState;
+    if (this.deviceConfig.coolingOnly) {
+      this.accessory.context.TargetHeaterCoolerState = COOL;
+      target.updateValue(COOL).setProps({ validValues: [COOL] });
+      if (service.testCharacteristic(c.HeatingThresholdTemperature)) {
+        service.removeCharacteristic(service.getCharacteristic(c.HeatingThresholdTemperature));
+      }
+    } else {
+      if (target.props.validValues?.length === 1) {
+        target.setProps({ validValues: [AUTO, HEAT, COOL] });
+      }
+      service.getCharacteristic(c.HeatingThresholdTemperature)
+        .setProps({
+          minStep: this.deviceConfig.temperatureStepSize,
+          minValue: Math.max(this.deviceConfig.minimumTargetTemperature, TEMPERATURE_LIMITS.heatingMinimum),
+          maxValue: Math.min(this.deviceConfig.maximumTargetTemperature, TEMPERATURE_LIMITS.heatingMaximum),
+        })
+        .onGet(this.getTargetTemperature.bind(this, 'HeatingThresholdTemperature'))
+        .onSet(this.setTargetTemperature.bind(this));
+    }
   }
 
   // All platform, accessory and service initialization is made in initAccessory function
@@ -162,6 +174,7 @@ export class GreeAirConditioner {
       }
     }
 
+    this.configureTargets();
     // TemperatureSensor service
     // we don't use subtype because we add only one service with this type
     const tss = this.accessory.getService(this.platform.Service.TemperatureSensor);
@@ -258,11 +271,6 @@ export class GreeAirConditioner {
       .onGet(this.getTargetTemperature.bind(this, 'CoolingThresholdTemperature'))
       .onSet(this.setTargetTemperature.bind(this));
 
-    // register handlers for the Heating Threshold Temperature Characteristic
-    this.HeaterCooler.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature)
-      .onGet(this.getTargetTemperature.bind(this, 'HeatingThresholdTemperature'))
-      .onSet(this.setTargetTemperature.bind(this));
-
     // register handlers for the Temperature Display Units Characteristic
     this.HeaterCooler.getCharacteristic(this.platform.Characteristic.TemperatureDisplayUnits)
       .onGet(this.getTemperatureDisplayUnits.bind(this))
@@ -314,6 +322,10 @@ export class GreeAirConditioner {
   }
 
   async setTargetHeaterCoolerState(value: CharacteristicValue) {
+    if (this.deviceConfig.coolingOnly && value !== this.platform.Characteristic.TargetHeaterCoolerState.COOL) {
+      const hap = this.platform.api.hap;
+      throw new hap.HapStatusError(hap.HAPStatus.INVALID_VALUE_IN_REQUEST);
+    }
     let modeValue = commands.mode.value.auto;
     let logValue = 'AUTO';
     switch (value) {
@@ -485,7 +497,7 @@ export class GreeAirConditioner {
    * this.service.updateCharacteristic(this.platform.Characteristic.On, true)
    */
   async getActive(): Promise<CharacteristicValue> {
-    const currentPower = this.power && [commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode);
+    const currentPower = this.power && this.inClimateMode;
     this.platform.log.debug(`[${this.getDeviceLabel()}] Get Heater-Cooler Active ->`, currentPower ? 'ACTIVE' : 'INACTIVE');
     return currentPower ? this.platform.Characteristic.Active.ACTIVE : this.platform.Characteristic.Active.INACTIVE;
   }
@@ -497,7 +509,7 @@ export class GreeAirConditioner {
   }
 
   async getCurrentHeaterCoolerState(): Promise<CharacteristicValue> {
-    if (this.power) {
+    if (this.power && this.inClimateMode) {
       switch (this.mode) {
       case commands.mode.value.cool:
         this.platform.log.debug(`[${this.getDeviceLabel()}] Get CurrentHeaterCoolerState -> COOLING`);
@@ -532,6 +544,9 @@ export class GreeAirConditioner {
   }
 
   async getTargetHeaterCoolerState(): Promise<CharacteristicValue> {
+    if (this.deviceConfig.coolingOnly) {
+      return this.platform.Characteristic.TargetHeaterCoolerState.COOL;
+    }
     switch (this.mode) {
     case commands.mode.value.cool:
       this.platform.log.debug(`[${this.getDeviceLabel()}] Get TargetHeaterCoolerState -> COOL`);
@@ -778,11 +793,11 @@ export class GreeAirConditioner {
 
   getTargetTempFromDevice(temp: number, offset: number, unit: number): number {
     let targetValue: number;
-    const heatingTargetValue: number =
+    const heatingTargetValue: number = this.deviceConfig.coolingOnly ? 25 :
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature).value as number | undefined || 25;
     const coolingTargetValue: number =
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature).value as number | undefined || 25;
-    switch (this.mode) {
+    switch (this.deviceConfig.coolingOnly ? commands.mode.value.cool : this.mode) {
     case commands.mode.value.heat:
       targetValue = heatingTargetValue;
       break;
@@ -818,6 +833,11 @@ export class GreeAirConditioner {
 
   // device functions
 
+  private get inClimateMode() {
+    return this.deviceConfig.coolingOnly ? this.mode === commands.mode.value.cool :
+      [commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode);
+  }
+
   private get automaticXFan() {
     return this.deviceConfig.xFanEnabled && !this.deviceConfig.xFanSwitch;
   }
@@ -827,13 +847,13 @@ export class GreeAirConditioner {
   }
 
   set power(value: boolean) {
-    if ((value === this.power && [commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode)) ||
+    if ((value === this.power && this.inClimateMode) ||
       this.powerPending !== -1 || this.modePending !== -1) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] power -> no change (${this.power}, ${this.powerPending}, ${this.mode},`,
         `${this.modePending})`);
       return;
     }
-    if (!value && ![commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode)) {
+    if (!value && !this.inClimateMode) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] power -> set inactive but no power off (${this.mode})`);
       return;
     }
@@ -1234,7 +1254,7 @@ export class GreeAirConditioner {
   get targetTemperature(): number {
     let minValue = this.deviceConfig.minimumTargetTemperature;
     let maxValue = this.deviceConfig.maximumTargetTemperature;
-    switch (this.mode) {
+    switch (this.deviceConfig.coolingOnly ? commands.mode.value.cool : this.mode) {
     case commands.mode.value.cool:
       minValue = Math.max(this.deviceConfig.minimumTargetTemperature,
         this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CoolingThresholdTemperature).props.minValue || 10);
@@ -1411,7 +1431,7 @@ export class GreeAirConditioner {
 
   updateStatus(props: string[]) {
     this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus -> %j`, props);
-    const hcActive = this.power && [commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode);
+    const hcActive = this.power && this.inClimateMode;
     const fanActive = this.power && this.mode === commands.mode.value.fan;
     // Heater-Cooler Active
     if (props.includes(commands.power.code) || props.includes(commands.mode.code)) {
@@ -1426,10 +1446,10 @@ export class GreeAirConditioner {
         .updateValue(fanActive ? this.platform.Characteristic.Active.ACTIVE : this.platform.Characteristic.Active.INACTIVE);
     }
     // Current Heater-Cooler State
-    if (this.controls && !hcActive && (props.includes(commands.mode.code) || props.includes(commands.power.code))) {
+    if ((this.controls || this.deviceConfig.coolingOnly) && !hcActive && (props.includes(commands.mode.code) || props.includes(commands.power.code))) {
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CurrentHeaterCoolerState)
         .updateValue(this.platform.Characteristic.CurrentHeaterCoolerState.INACTIVE);
-    } else if (props.includes(commands.mode.code) || (this.controls && props.includes(commands.power.code))) {
+    } else if (props.includes(commands.mode.code) || ((this.controls || this.deviceConfig.coolingOnly) && props.includes(commands.power.code))) {
       if (this.power) {
         switch (this.mode) {
         case commands.mode.value.cool:
@@ -1478,7 +1498,7 @@ export class GreeAirConditioner {
     }
     // Target Heater-Cooler State
     if (props.includes(commands.mode.code) && this.power &&
-      [commands.mode.value.cool, commands.mode.value.heat, commands.mode.value.auto].includes(this.mode)) {
+      this.inClimateMode) {
       switch (this.mode) {
       case commands.mode.value.cool:
         this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Target Heater-Cooler State) -> COOL`);
@@ -1525,7 +1545,7 @@ export class GreeAirConditioner {
         .updateValue(this.targetTemperature);
     }
     // Heating Threshold Temperature
-    if (props.includes(commands.targetTemperature.code) && this.power &&
+    if (!this.deviceConfig.coolingOnly && props.includes(commands.targetTemperature.code) && this.power &&
       (this.mode === commands.mode.value.heat || this.mode === commands.mode.value.auto)) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Heating Threshold Temperature) ->`, this.targetTemperature);
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.HeatingThresholdTemperature)

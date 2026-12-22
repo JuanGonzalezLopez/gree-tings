@@ -223,3 +223,28 @@ test('vanes have independent named presets and remote updates clear old selectio
   assert.equal(toggle('horizontal6').value, false);
   assert.equal(toggle('horizontal4').value, true);
 });
+
+test('cooling-only removes Heat and Auto, ignores remote Heat and restores cached capabilities', async () => {
+  const { accessory, hc } = setup({}, { Mod: 4 });
+  const { ac, poll, sent } = setup({ coolingOnly: true }, { Mod: 4 }, accessory);
+  const target = hc.getCharacteristic(C.TargetHeaterCoolerState);
+  assert.deepEqual(target.props.validValues, [2]);
+  assert.equal(await ac.getTargetHeaterCoolerState(), 2);
+  assert.equal(await ac.getActive(), 0);
+  assert.equal(await ac.getCurrentHeaterCoolerState(), 0);
+  assert.equal(ac.targetTemperature, 23);
+  poll({ Mod: 0 });
+  assert.equal(hc.testCharacteristic(C.HeatingThresholdTemperature), false);
+  for (const mode of [0, 1]) {
+    await assert.rejects(ac.setTargetHeaterCoolerState(mode));
+  }
+  assert.deepEqual(sent, []);
+  poll({ Mod: 4, Pow: 0 });
+  await ac.setActive(1);
+  assert.equal(sent[0].Mod, 1);
+  assert.equal(sent[0].Pow, 1);
+  setup({}, { Mod: 4 }, accessory);
+  assert.deepEqual(target.props.validValues, [0, 1, 2]);
+  assert.equal(hc.testCharacteristic(C.HeatingThresholdTemperature), true);
+  assert.equal(target.value, 1);
+});
