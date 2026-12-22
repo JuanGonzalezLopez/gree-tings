@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.2-airmax.2
+
+- Add independent, momentary airflow direction buttons for each axis and expose them in all UI languages.
+- Name the indoor fan slider Fan Speed and report the unit's step size to HomeKit while preserving service identifiers.
+
 ## 2.3.2-airmax.1
 
 - Add optional Auto Fan, manual indoor speed, Quiet, Turbo, auxiliary switches, Dry, airflow presets and a cooling-only target.

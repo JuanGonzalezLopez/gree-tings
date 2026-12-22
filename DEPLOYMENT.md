@@ -8,7 +8,7 @@
 2. In Windows PowerShell use the approved Pi SSH destination in place of `USER@HOST`. Verify the host key. Transfer only the built archive.
 
 ```powershell
-$package = 'homebridge-gree-ac-2.3.2-airmax.1.tgz'
+$package = 'homebridge-gree-ac-2.3.2-airmax.2.tgz'
 Get-FileHash -Algorithm SHA256 $package
 scp $package USER@HOST:~/
 ssh USER@HOST
@@ -17,7 +17,7 @@ ssh USER@HOST
 3. Run the following read-only checks on the Pi in Bash. Compare the digest with the local hash. Confirm a single installation of the original plugin at the expected location and no active Unified or other GREE instance. Stop here for a layout mismatch, a symlinked plugin, inadequate space or unexpected version. Check the UI logs for alternate plugin paths.
 
 ```bash
-pkg="$HOME/homebridge-gree-ac-2.3.2-airmax.1.tgz"
+pkg="$HOME/homebridge-gree-ac-2.3.2-airmax.2.tgz"
 sha256sum "$pkg"
 uname -m
 /opt/homebridge/bin/node -v
@@ -50,7 +50,7 @@ const assert = require('node:assert/strict')
 const original = require(process.argv[2] + '/package.json')
 const staged = require(process.argv[3] + '/package.json')
 assert.equal(staged.name, 'homebridge-gree-ac')
-assert.equal(staged.version, '2.3.2-airmax.1')
+assert.equal(staged.version, '2.3.2-airmax.2')
 assert.deepEqual(staged.dependencies, original.dependencies)
 CHECK
 test -f "$backup/staged/dist/index.js"
