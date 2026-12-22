@@ -431,3 +431,21 @@ test('vertical steps work independently and reject missing fields, off and devic
   await assert.rejects(press);
   assert.equal(toggle('airDown').value, false);
 });
+
+test('direct preset names and values cover the full range of each supported axis', async () => {
+  const { accessory, toggle, sent, reply } = setup({ verticalAngles: true, horizontalAngles: true }, { SwingLfRig: 0 });
+  for (const [axis, code, labels] of [
+    ['vertical', 'SwUpDn', ['Top', 'Up', 'Middle', 'Low', 'Bottom']],
+    ['horizontal', 'SwingLfRig', ['Left', 'Mid Left', 'Center', 'Mid Right', 'Right']],
+  ]) {
+    for (const [index, name] of labels.entries()) {
+      const id = axis + (index + 2);
+      assert.equal(accessory.getServiceById(S.Switch, 'gree-' + id).getCharacteristic(C.ConfiguredName).value, name);
+      const change = toggle(id).handleSetRequest(true);
+      assert.deepEqual(sent.at(-1), { [code]: index + 2 });
+      reply();
+      await change;
+      assert.deepEqual(labels.map((_, i) => toggle(axis + (i + 2)).value), labels.map((_, i) => i === index));
+    }
+  }
+});

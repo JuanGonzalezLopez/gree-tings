@@ -2,7 +2,7 @@
   "name": "homebridge-gree-ac",
   "displayName": "GREE Air Conditioner (Airmax fork)",
   "type": "module",
-  "version": "2.3.2-airmax.2",
+  "version": "2.3.2-airmax.3",
   "private": true,
   "description": "Opt-in indoor fan speed and additional controls for the GREE Air Conditioner Homebridge platform",
   "author": "Peter Eiben",

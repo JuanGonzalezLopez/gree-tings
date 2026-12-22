@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2-airmax.3
+
+- Shorten the five fixed direction names on each axis to fit the Home controls. Verify each position and axis independently.
+
 ## 2.3.2-airmax.2
 
 - Add independent, momentary airflow direction buttons for each axis and expose them in all UI languages.

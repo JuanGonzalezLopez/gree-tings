@@ -41,9 +41,9 @@ export class Controls {
     this.addSwitch(config.dryMode, 'dryMode', 'Dry Mode', [mode.code],
       () => this.state[mode.code] === dry, on => this.dry(on));
     this.vanes(config.verticalSwing, config.verticalAngles, 'vertical', 'Vertical', swingVertical,
-      ['Highest', 'Upper', 'Middle', 'Lower', 'Lowest']);
+      ['Top', 'Up', 'Middle', 'Low', 'Bottom']);
     this.vanes(config.horizontalSwing, config.horizontalAngles, 'horizontal', 'Horizontal', swingHorizontal,
-      ['Left', 'Inner Left', 'Center', 'Inner Right', 'Right']);
+      ['Left', 'Mid Left', 'Center', 'Mid Right', 'Right']);
   }
 
   private binary(enabled: boolean | undefined, id: string, label: string, fields: typeof commands.light[], modes?: number[]) {
@@ -83,7 +83,7 @@ export class Controls {
     this.directionStep(steps, vertical ? 'Down' : 'Right', code, first, 1);
     names.forEach((name, index) => {
       const position = first + index;
-      this.addSwitch(angles, id + position, label + ' ' + name, [code],
+      this.addSwitch(angles, id + position, name, [code],
         () => this.state[code] === position, on => ({ [code]: on ? position : value.default }));
     });
   }
