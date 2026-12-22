@@ -7,10 +7,10 @@
   "description": "Opt-in indoor fan speed and additional controls for the GREE Air Conditioner Homebridge platform",
   "author": "Peter Eiben",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/JuanGonzalezLopez/homebridge-gree-airconditioner/tree/airmax",
+  "homepage": "https://github.com/JuanGonzalezLopez/gree-tings/tree/airmax",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JuanGonzalezLopez/homebridge-gree-airconditioner.git"
+    "url": "https://github.com/JuanGonzalezLopez/gree-tings.git"
   },
   "keywords": [
     "homebridge-plugin",
