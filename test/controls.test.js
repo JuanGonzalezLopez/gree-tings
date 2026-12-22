@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { HomebridgeAPI } from '../node_modules/homebridge/dist/api.js';
 import { GreeAirConditioner } from '../dist/platformAccessory.js';
-import { DEFAULT_DEVICE_CONFIG } from '../dist/settings.js';
+import { DEFAULT_DEVICE_CONFIG, PLUGIN_NAME, PLATFORM_NAME } from '../dist/settings.js';
 import crypto from '../dist/crypto.js';
 
 const api = new HomebridgeAPI();
@@ -247,4 +248,40 @@ test('cooling-only removes Heat and Auto, ignores remote Heat and restores cache
   assert.deepEqual(target.props.validValues, [0, 1, 2]);
   assert.equal(hc.testCharacteristic(C.HeatingThresholdTemperature), true);
   assert.equal(target.value, 1);
+});
+
+const flags = [
+  'autoFan', 'indoorFan', 'quietFan', 'turboFan', 'displayLight', 'xFanSwitch', 'sleepMode', 'health', 'energySaving',
+  'dryMode', 'verticalSwing', 'horizontalSwing', 'verticalAngles', 'horizontalAngles', 'coolingOnly', 'fanControlEnabled',
+];
+
+test('all configuration languages expose every option exactly once and default to disabled', () => {
+  for (const file of ['config.schema.json', ...readdirSync('schemas').map(f => 'schemas/' + f)]) {
+    const config = JSON.parse(readFileSync(file));
+    assert.equal(config.pluginAlias, PLATFORM_NAME);
+    const fields = config.schema.properties.devices.items.properties;
+    const ui = config.layout.find(x => x.key === 'devices').items[0].items;
+    for (const flag of flags) {
+      assert.equal(fields[flag].type, 'boolean', file + flag);
+      assert.ok(!fields[flag].default);
+      assert.equal(ui.filter(x => x.key === 'devices[].' + flag && x.title).length, 1);
+    }
+  }
+});
+
+test('Homebridge cache round trip preserves original identity and reuses every service', () => {
+  const config = Object.fromEntries(flags.map(key => [key, true]));
+  const { accessory } = setup(config);
+  accessory._associatedPlugin = PLUGIN_NAME;
+  accessory._associatedPlatform = PLATFORM_NAME;
+  const ids = acc => acc.services.map(s => [s.UUID, s.subtype]);
+  const saved = JSON.parse(JSON.stringify(api.platformAccessory.serialize(accessory)));
+  const restored = api.platformAccessory.deserialize(saved);
+  setup(config, {}, restored);
+  assert.equal(restored.UUID, accessory.UUID);
+  assert.deepEqual(ids(restored), ids(accessory));
+  assert.equal(restored.services.filter(s => s.UUID === S.Switch.UUID).length, 21);
+  assert.equal(restored.getService(S.HeaterCooler).isPrimaryService, true);
+  setup({}, {}, restored);
+  assert.deepEqual(ids(restored), ids(setup().accessory));
 });

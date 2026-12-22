@@ -251,7 +251,7 @@
                 }
               ]
             },
-            "encryptionVersion" : {
+            "encryptionVersion": {
               "type": "integer",
               "required": true,
               "default": 0,
@@ -293,6 +293,51 @@
               "type": "string",
               "required": false,
               "pattern": "^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]-(((0[0-9]|1[0-9]|2[0-3]):[0-5][0-9])|24:00)$"
+            },
+            "autoFan": {
+              "type": "boolean"
+            },
+            "indoorFan": {
+              "type": "boolean"
+            },
+            "quietFan": {
+              "type": "boolean"
+            },
+            "turboFan": {
+              "type": "boolean"
+            },
+            "displayLight": {
+              "type": "boolean"
+            },
+            "xFanSwitch": {
+              "type": "boolean"
+            },
+            "sleepMode": {
+              "type": "boolean"
+            },
+            "health": {
+              "type": "boolean"
+            },
+            "energySaving": {
+              "type": "boolean"
+            },
+            "dryMode": {
+              "type": "boolean"
+            },
+            "verticalSwing": {
+              "type": "boolean"
+            },
+            "horizontalSwing": {
+              "type": "boolean"
+            },
+            "verticalAngles": {
+              "type": "boolean"
+            },
+            "horizontalAngles": {
+              "type": "boolean"
+            },
+            "coolingOnly": {
+              "type": "boolean"
             }
           }
         }
@@ -501,7 +546,7 @@
             {
               "key": "devices[].fanControlEnabled",
               "flex": "1 1 50%",
-              "title": "Lüftersteuerung aktiviert",
+              "title": "Reiner Lüfterbetrieb",
               "description": "Wenn aktiviert, wird eine Lüftersteuerung zur Home-App hinzugefügt",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
@@ -521,6 +566,126 @@
               "flex": "1 1 50%",
               "title": "Ruhezeit:",
               "description": "Zeitraum ohne Signalton (Format: UU:MM-UU:MM, z. B.: 22:00-08:30)",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].autoFan",
+              "flex": "1 1 50%",
+              "title": "Automatische Lüfterstufe",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].indoorFan",
+              "flex": "1 1 50%",
+              "title": "Manuelle Lüfterstufe",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].quietFan",
+              "flex": "1 1 50%",
+              "title": "Leiser Lüfter",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].turboFan",
+              "flex": "1 1 50%",
+              "title": "Turbo-Lüfter",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].displayLight",
+              "flex": "1 1 50%",
+              "title": "Displaybeleuchtung",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].xFanSwitch",
+              "flex": "1 1 50%",
+              "title": "X-Fan-Schalter",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].sleepMode",
+              "flex": "1 1 50%",
+              "title": "Schlafmodus",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].health",
+              "flex": "1 1 50%",
+              "title": "Ionisator",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].energySaving",
+              "flex": "1 1 50%",
+              "title": "Energiesparen",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].dryMode",
+              "flex": "1 1 50%",
+              "title": "Entfeuchten",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].verticalSwing",
+              "flex": "1 1 50%",
+              "title": "Vertikales Schwenken",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].horizontalSwing",
+              "flex": "1 1 50%",
+              "title": "Horizontales Schwenken",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].verticalAngles",
+              "flex": "1 1 50%",
+              "title": "Fünf feste vertikale Positionen",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].horizontalAngles",
+              "flex": "1 1 50%",
+              "title": "Fünf feste horizontale Positionen",
+              "condition": {
+                "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
+              }
+            },
+            {
+              "key": "devices[].coolingOnly",
+              "flex": "1 1 50%",
+              "title": "Nur Kühlen",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
               }
