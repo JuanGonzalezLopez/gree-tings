@@ -1,3 +1,4 @@
+// Airmax fork obtains accessory categories directly from the host Homebridge API.
 import dgram, { Socket } from 'dgram';
 import crypto from './crypto.js';
 import type { API, Characteristic, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service } from 'homebridge';

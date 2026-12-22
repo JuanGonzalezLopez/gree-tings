@@ -226,7 +226,14 @@ export class GreeAirConditioner {
     }
 
     this.controls = new Controls(this.platform, this.accessory, this.deviceConfig, this.status,
-      (command, failed) => this.sendCommand(command, failed));
+      (command, failed) => this.sendCommand(command, failed), command => {
+        if (commands.power.code in command) {
+          this.powerPending = -1;
+        }
+        if (commands.mode.code in command) {
+          this.modePending = -1;
+        }
+      });
     if (!this.controls.enabled) {
       this.controls = undefined;
     }
@@ -304,7 +311,7 @@ export class GreeAirConditioner {
   async setActive(value: CharacteristicValue) {
     const powerValue = (value === this.platform.Characteristic.Active.ACTIVE);
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler Active ->`, powerValue ? 'ACTIVE' : 'INACTIVE');
-    this.power = powerValue;
+    await this.applyPower(powerValue);
     if (powerValue &&
       this.Fan?.getCharacteristic(this.platform.Characteristic.Active).value === this.platform.Characteristic.Active.ACTIVE) {
       this.Fan?.getCharacteristic(this.platform.Characteristic.Active).updateValue(this.platform.Characteristic.Active.INACTIVE);
@@ -314,7 +321,7 @@ export class GreeAirConditioner {
   async setFanActive(value: CharacteristicValue) {
     const powerValue = (value === this.platform.Characteristic.Active.ACTIVE);
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set Fan Active ->`, powerValue ? 'ACTIVE' : 'INACTIVE');
-    this.fanpower = powerValue;
+    await this.applyFanPower(powerValue);
     if (powerValue &&
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.Active).value === this.platform.Characteristic.Active.ACTIVE) {
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.Active).updateValue(this.platform.Characteristic.Active.INACTIVE);
@@ -339,42 +346,42 @@ export class GreeAirConditioner {
       break;
     }
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set TargetHeaterCoolerState ->`, logValue);
-    this.mode = modeValue;
+    await this.applyMode(modeValue);
     this.accessory.context.TargetHeaterCoolerState = value;
     this.platform.api.updatePlatformAccessories([this.accessory]);
   }
 
   async setTargetTemperature(value: CharacteristicValue) {
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set ThresholdTemperature ->`, value);
-    this.targetTemperature = value as number;
+    await this.applyTargetTemperature(value as number);
   }
 
   async setTemperatureDisplayUnits(value: CharacteristicValue) {
     const logValue = (value === this.platform.Characteristic.TemperatureDisplayUnits.CELSIUS) ? 'CELSIUS' : 'FAHRENHEIT';
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set TemperatureDisplayUnits ->`, logValue);
-    this.units = (value === this.platform.Characteristic.TemperatureDisplayUnits.CELSIUS) ?
-      commands.units.value.celsius : commands.units.value.fahrenheit;
+    await this.applyUnits((value === this.platform.Characteristic.TemperatureDisplayUnits.CELSIUS) ?
+      commands.units.value.celsius : commands.units.value.fahrenheit);
   }
 
   async setSwingMode(value: CharacteristicValue) {
     const logValue = (value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ? 'ENABLED' : 'DISABLED';
-    this.swingMode = (value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ?
+    await this.applySwingMode((value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ?
       commands.swingVertical.value.full : ([MODIFY_VERTICAL_SWING_POSITION.overrideDefPowerOnOscDisable,
         MODIFY_VERTICAL_SWING_POSITION.setPowerOnOscDisable].includes(this.deviceConfig.modifyVerticalSwingPosition ||
         DEFAULT_DEVICE_CONFIG.modifyVerticalSwingPosition) ? this.deviceConfig.defaultVerticalSwing ||
-        DEFAULT_DEVICE_CONFIG.defaultVerticalSwing : DEFAULT_DEVICE_CONFIG.defaultVerticalSwing);
+        DEFAULT_DEVICE_CONFIG.defaultVerticalSwing : DEFAULT_DEVICE_CONFIG.defaultVerticalSwing));
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set SwingMode ->`, logValue + (logValue === 'DISABLED' ?
       ` (Position: ${this.getKeyName(commands.swingVertical.value, this.swingMode)})` : ''));
   }
 
   async setFanSwingMode(value: CharacteristicValue) {
     const logValue = (value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ? 'ENABLED' : 'DISABLED';
-    this.swingMode = (value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ?
+    await this.applySwingMode((value === this.platform.Characteristic.SwingMode.SWING_ENABLED) ?
       commands.swingVertical.value.full : (this.deviceConfig.modifyVerticalSwingPosition ===
         MODIFY_VERTICAL_SWING_POSITION.overrideDefPowerOnOscDisable ? this.deviceConfig.defaultVerticalSwing ||
         DEFAULT_DEVICE_CONFIG.defaultVerticalSwing : (this.deviceConfig.modifyVerticalSwingPosition ===
         MODIFY_VERTICAL_SWING_POSITION.setPowerOnOscDisable ? this.deviceConfig.defaultFanVerticalSwing ||
-        DEFAULT_DEVICE_CONFIG.defaultFanVerticalSwing : DEFAULT_DEVICE_CONFIG.defaultFanVerticalSwing));
+        DEFAULT_DEVICE_CONFIG.defaultFanVerticalSwing : DEFAULT_DEVICE_CONFIG.defaultFanVerticalSwing)));
     this.platform.log.debug(`[${this.getDeviceLabel()}] Set Fan SwingMode ->`, logValue + (logValue === 'DISABLED' ?
       ` (Position: ${this.getKeyName(commands.swingVertical.value, this.swingMode)})` : ''));
   }
@@ -387,55 +394,55 @@ export class GreeAirConditioner {
       return;
     case 1: // quiet
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value + ' (quiet)');
-      this.quietMode = commands.quietMode.value.on;
+      await this.applyQuietMode(commands.quietMode.value.on);
       break;
     case 2: // auto
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value +
           ' (' + this.getKeyName(commands.speed.value, commands.speed.value.auto) + ')');
-      this.speed = commands.speed.value.auto;
+      await this.applySpeed(commands.speed.value.auto);
       break;
     case 3: // low
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value +
           ' (' + this.getKeyName(commands.speed.value, commands.speed.value.low) + ')');
-      this.speed = commands.speed.value.low;
+      await this.applySpeed(commands.speed.value.low);
       break;
     case 4: // mediumLow / medium
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value + ' (' +
           this.getKeyName(commands.speed.value,
             (maxSpeed === 8) ? commands.speed.value.mediumLow : commands.speed.value.medium) + ')');
-      this.speed = (maxSpeed === 8) ? commands.speed.value.mediumLow : commands.speed.value.medium;
+      await this.applySpeed((maxSpeed === 8) ? commands.speed.value.mediumLow : commands.speed.value.medium);
       break;
     case 5: // medium / high
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value + ' (' +
           this.getKeyName(commands.speed.value,
             (maxSpeed === 8) ? commands.speed.value.medium : commands.speed.value.high) + ')');
-      this.speed = (maxSpeed === 8) ? commands.speed.value.medium : commands.speed.value.high;
+      await this.applySpeed((maxSpeed === 8) ? commands.speed.value.medium : commands.speed.value.high);
       break;
     case 6: // mediumHigh / powerful
       if (maxSpeed === 8) {
         // mediumHigh
         this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value +
             ' (' + this.getKeyName(commands.speed.value, commands.speed.value.mediumHigh) + ')');
-        this.speed = commands.speed.value.mediumHigh;
+        await this.applySpeed(commands.speed.value.mediumHigh);
       } else {
         // powerful
         this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value + ' (powerful)');
-        this.powerfulMode = commands.powerfulMode.value.on;
+        await this.applyPowerfulMode(commands.powerfulMode.value.on);
       }
       break;
     case 7: // high
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value +
           ' (' + this.getKeyName(commands.speed.value, commands.speed.value.high) + ')');
-      this.speed = commands.speed.value.high;
+      await this.applySpeed(commands.speed.value.high);
       break;
     case 8: // powerful
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value + ' (powerful)');
-      this.powerfulMode = commands.powerfulMode.value.on;
+      await this.applyPowerfulMode(commands.powerfulMode.value.on);
       break;
     default: // auto
       this.platform.log.debug(`[${this.getDeviceLabel()}] Set Heater-Cooler RotationSpeed ->`, value +
           ' (' + this.getKeyName(commands.speed.value, commands.speed.value.auto) + ')');
-      this.speed = commands.speed.value.auto;
+      await this.applySpeed(commands.speed.value.auto);
       break;
     }
     this.accessory.context.HeaterCoolerRotationSpeed = value;
@@ -454,28 +461,28 @@ export class GreeAirConditioner {
     case 17: // low - 5 step model
     case 25: // low - 3 step model
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.low)})`;
-      this.speed = commands.speed.value.low;
+      await this.applySpeed(commands.speed.value.low);
       break;
     case 33: // mediumLow
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.mediumLow)})`;
-      this.speed = commands.speed.value.mediumLow;
+      await this.applySpeed(commands.speed.value.mediumLow);
       break;
     case 50: // medium
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.medium)}) - ${Math.round(value as number)}%`;
-      this.speed = commands.speed.value.medium;
+      await this.applySpeed(commands.speed.value.medium);
       break;
     case 67: // mediumHigh
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.mediumHigh)}) - ${Math.round(value as number)}%`;
-      this.speed = commands.speed.value.mediumHigh;
+      await this.applySpeed(commands.speed.value.mediumHigh);
       break;
     case 75: // high - 3 step model
     case 83: // high - 5 step model
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.high)}) - ${Math.round(value as number)}%`;
-      this.speed = commands.speed.value.high;
+      await this.applySpeed(commands.speed.value.high);
       break;
     default: // auto
       logMsg += ` (${this.getKeyName(commands.speed.value, commands.speed.value.auto)}) - ${Math.round(value as number)}%`;
-      this.speed = commands.speed.value.auto;
+      await this.applySpeed(commands.speed.value.auto);
       break;
     }
     this.platform.log.debug(logMsg);
@@ -846,7 +853,7 @@ export class GreeAirConditioner {
     return (this.status[commands.power.code] === commands.power.value.on);
   }
 
-  set power(value: boolean) {
+  private applyPower(value: boolean) {
     if ((value === this.power && this.inClimateMode) ||
       this.powerPending !== -1 || this.modePending !== -1) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] power -> no change (${this.power}, ${this.powerPending}, ${this.mode},`,
@@ -858,7 +865,7 @@ export class GreeAirConditioner {
       return;
     }
     const powerValue = value ? commands.power.value.on : commands.power.value.off;
-    const command: Record<string, unknown> = {};
+    const command: Record<string, number> = {};
     let logValue = '';
     if (value !== this.power) {
       command[commands.power.code] = powerValue;
@@ -1051,11 +1058,11 @@ export class GreeAirConditioner {
         }
       }
       this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-      this.sendCommand(command);
+      return this.submit(command);
     }
   }
 
-  set fanpower(value: boolean) {
+  private applyFanPower(value: boolean) {
     if (this.powerPending !== -1 || this.modePending !== -1) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] fanpower -> no change (${this.powerPending}, ${this.modePending})`);
       return;
@@ -1065,7 +1072,7 @@ export class GreeAirConditioner {
       return;
     }
     const powerValue = value ? commands.power.value.on : commands.power.value.off;
-    const command: Record<string, unknown> = {};
+    const command: Record<string, number> = {};
     let logValue = '';
     if (value !== this.power) {
       command[commands.power.code] = powerValue;
@@ -1096,7 +1103,7 @@ export class GreeAirConditioner {
         }
       }
       this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-      this.sendCommand(command);
+      return this.submit(command);
     }
   }
 
@@ -1104,13 +1111,13 @@ export class GreeAirConditioner {
     return (this.status[commands.mode.code] as number) || commands.mode.value.auto;
   }
 
-  set mode(value: number) {
+  private applyMode(value: number) {
     if (value === this.mode || this.modePending !== -1) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] mode -> no change (${value}, ${this.modePending})`);
       return;
     }
     let logValue = 'mode -> ' + this.getKeyName(commands.mode.value, value);
-    const command: Record<string, unknown> = { [commands.mode.code]: value };
+    const command: Record<string, number> = { [commands.mode.code]: value };
     if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.off) !== commands.xFan.value.on &&
       [commands.mode.value.cool, commands.mode.value.dry].includes(value)) {
       // turn on xFan in Cool and Dry mode if xFan is enabled for this device
@@ -1244,7 +1251,7 @@ export class GreeAirConditioner {
       }
     }
     this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-    this.sendCommand(command);
+    return this.submit(command);
   }
 
   get currentTemperature(): number {
@@ -1280,13 +1287,13 @@ export class GreeAirConditioner {
       (this.status[commands.units.code] as number)), maxValue), minValue);
   }
 
-  set targetTemperature(value: number) {
+  private applyTargetTemperature(value: number) {
     if (value === this.targetTemperature) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] targetTemperature -> no change (${value})`);
       return;
     }
     const tempValue = this.calcDeviceTargetTemp(value);
-    const command: Record<string, unknown> = { [commands.targetTemperature.code]: tempValue };
+    const command: Record<string, number> = { [commands.targetTemperature.code]: tempValue };
     let logValue = 'targetTemperature -> ' + tempValue.toString();
     const tempOffset = this.calcDeviceTargetOffset(value);
     command[commands.temperatureOffset.code] = tempOffset;
@@ -1304,19 +1311,19 @@ export class GreeAirConditioner {
       logValue += ', units -> ' + this.getKeyName(commands.units.value, deviceDisplayUnits);
     }
     this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-    this.sendCommand(command);
+    return this.submit(command);
   }
 
   get units(): number {
     return (this.status[commands.units.code] as number) || commands.units.value.celsius;
   }
 
-  set units(value: number) {
+  private applyUnits(value: number) {
     if (value === this.units) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] units -> no change (${value})`);
       return;
     }
-    const command: Record<string, unknown> = { [commands.units.code]: value };
+    const command: Record<string, number> = { [commands.units.code]: value };
     let logValue = 'units -> ' + this.getKeyName(commands.units.value, value);
     // convert target temperature to new unit
     const actTemp = this.getTargetTempFromDevice((this.status[commands.targetTemperature.code] as number),
@@ -1332,52 +1339,52 @@ export class GreeAirConditioner {
       logValue += ', temperatureOffset -> ' + tempOffset.toString();
     }
     this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-    this.sendCommand(command);
+    return this.submit(command);
   }
 
   get swingMode(): number {
     return (this.status[commands.swingVertical.code] as number) || commands.swingVertical.value.default;
   }
 
-  set swingMode(value: number) {
+  private applySwingMode(value: number) {
     if (value === this.swingMode) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] swingMode -> no change (${value})`);
       return;
     }
-    const command: Record<string, unknown> = { [commands.swingVertical.code]: value };
+    const command: Record<string, number> = { [commands.swingVertical.code]: value };
     this.platform.log.info(`[${this.getDeviceLabel()}] swingVertical ->`, this.getKeyName(commands.swingVertical.value, value));
-    this.sendCommand(command);
+    return this.submit(command);
   }
 
   get speed(): number {
     return (this.status[commands.speed.code] as number) || commands.speed.value.auto;
   }
 
-  set speed(value: number) {
+  private applySpeed(value: number) {
     if (value === this.speed && this.quietMode === commands.quietMode.value.off && this.powerfulMode === commands.powerfulMode.value.off) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] speed -> no change (${value}, ${this.quietMode}, ${this.powerfulMode})`);
       return;
     }
-    const command: Record<string, unknown> = { [commands.speed.code]: value };
+    const command: Record<string, number> = { [commands.speed.code]: value };
     command[commands.quietMode.code] = commands.quietMode.value.off;
     command[commands.powerfulMode.code] = commands.powerfulMode.value.off;
     this.platform.log.info(`[${this.getDeviceLabel()}] speed ->`, this.getKeyName(commands.speed.value, value) +
       ', quietMode -> ' + this.getKeyName(commands.quietMode.value, commands.quietMode.value.off) +
       ', powerfulMode -> ' + this.getKeyName(commands.powerfulMode.value, commands.powerfulMode.value.off));
-    this.sendCommand(command);
+    return this.submit(command);
   }
 
   get quietMode(): number {
     return (this.status[commands.quietMode.code] as number) || commands.quietMode.value.off;
   }
 
-  set quietMode(value: number) {
+  private applyQuietMode(value: number) {
     if (value === this.quietMode || value !== commands.quietMode.value.on) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] quietMode -> not turning on (${value})`);
       return;
     }
     let logValue = '';
-    const command: Record<string, unknown> = {};
+    const command: Record<string, number> = {};
     if ([this.platform.Characteristic.TargetHeaterCoolerState.COOL, this.platform.Characteristic.TargetHeaterCoolerState.HEAT]
       .includes(this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.TargetHeaterCoolerState).value ||
       this.accessory.context.TargetHeaterCoolerState)) {
@@ -1394,7 +1401,7 @@ export class GreeAirConditioner {
       command[commands.speed.code] = commands.speed.value.low;
       logValue += ', speed -> ' + this.getKeyName(commands.speed.value, commands.speed.value.low);
       this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-      this.sendCommand(command);
+      return this.submit(command);
     }
   }
 
@@ -1402,13 +1409,13 @@ export class GreeAirConditioner {
     return (this.status[commands.powerfulMode.code] as number) || commands.powerfulMode.value.off;
   }
 
-  set powerfulMode(value: number) {
+  private applyPowerfulMode(value: number) {
     if (value === this.powerfulMode || value !== commands.powerfulMode.value.on) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] powerfulMode -> not turning on (${value})`);
       return;
     }
     let logValue = '';
-    const command: Record<string, unknown> = {};
+    const command: Record<string, number> = {};
     if ([this.platform.Characteristic.TargetHeaterCoolerState.COOL, this.platform.Characteristic.TargetHeaterCoolerState.HEAT]
       .includes(this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.TargetHeaterCoolerState).value ||
       this.accessory.context.TargetHeaterCoolerState)) {
@@ -1425,7 +1432,7 @@ export class GreeAirConditioner {
       command[commands.speed.code] = commands.speed.value.high;
       logValue += ', speed -> ' + this.getKeyName(commands.speed.value, commands.speed.value.high);
       this.platform.log.info(`[${this.getDeviceLabel()}]`, logValue);
-      this.sendCommand(command);
+      return this.submit(command);
     }
   }
 
@@ -1661,25 +1668,30 @@ export class GreeAirConditioner {
 
   // device communication functions
 
+  private decodeMessage(msg: Buffer) {
+    try {
+      const message = JSON.parse(msg.toString());
+      const key = message.i === 1 ? undefined : this.key;
+      const version = this.accessory.context.device.encryptionVersion;
+      if (version === 1) {
+        return crypto.decrypt_v1(message.pack, key);
+      }
+      if (version === 2 && message.tag !== undefined) {
+        return crypto.decrypt_v2(message.pack, message.tag, key);
+      }
+    } catch {
+      return undefined;
+    }
+  }
+
   handleMessage = (msg: Buffer, rinfo: {address: string, family: string, port: number, size: number}) => {
     if (this.accessory.context.device.address === rinfo.address) {
       this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage -> %s`, msg.toString());
       this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage -> Encryption version: %i`,
         this.accessory.context.device.encryptionVersion);
-      const message = JSON.parse(msg.toString());
-      if (!message.pack) {
-        this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage - Unknown message: %j`, message);
-        this.platform.log.warn(`[${this.getDeviceLabel()}] Warning: handleMessage - Unknown response from device`);
-        return;
-      }
-      let pack;
-      if (this.accessory.context.device.encryptionVersion === 1) {
-        pack = crypto.decrypt_v1(message.pack, message.i === 1 ? undefined : this.key);
-      } else if (this.accessory.context.device.encryptionVersion === 2 && message.tag !== undefined) {
-        pack = crypto.decrypt_v2(message.pack, message.tag, message.i === 1 ? undefined : this.key);
-      } else {
-        this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage - Unknown message: %j`, message);
-        this.platform.log.warn(`[${this.getDeviceLabel()}] Warning: handleMessage - Unknown response from device`);
+      const pack = this.decodeMessage(msg);
+      if (typeof pack?.t !== 'string') {
+        this.platform.log.warn(`[${this.getDeviceLabel()}] Ignoring malformed device message`);
         return;
       }
       this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage - Package -> %j`, pack);
@@ -1690,7 +1702,7 @@ export class GreeAirConditioner {
       case 'dat': // package type is device status
         if (this.accessory.bound){
           if ((this.controls && pack.r !== undefined && pack.r !== 200) || !Array.isArray(pack.cols) || !Array.isArray(pack.dat) ||
-            pack.cols.length !== pack.dat.length) {
+              pack.cols.length !== pack.dat.length) {
             return;
           }
           let invalidTempFromDevice = false;
@@ -1710,7 +1722,7 @@ export class GreeAirConditioner {
               this.modePending = -1;
             }
             if (col === commands.buzzer.code && pack.dat[i] !== commands.buzzer.value.off && pack.dat[i] !== commands.buzzer.value.on &&
-                this.silentTimeRanges !== undefined) {
+                  this.silentTimeRanges !== undefined) {
               // invalid buzzer status -> disable silent time
               this.platform.log.warn(`[${this.getDeviceLabel()}] Warning: Device does not support command muting`);
               delete this.silentTimeRanges;
@@ -1743,7 +1755,7 @@ export class GreeAirConditioner {
         if (this.accessory.bound){
           const values = this.controls ? pack.val ?? pack.p : pack.p ?? pack.val;
           if ((this.controls && pack.r !== undefined && pack.r !== 200) || !Array.isArray(pack.opt) || !Array.isArray(values) ||
-            values.length !== pack.opt.length) {
+              values.length !== pack.opt.length) {
             this.controls?.rejectResponse(Array.isArray(pack.opt) ? pack.opt : undefined);
             return;
           }
@@ -1774,7 +1786,7 @@ export class GreeAirConditioner {
         }
         break;
       default:
-        this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage - Unknown message: %j`, message);
+        this.platform.log.debug(`[${this.getDeviceLabel()}] handleMessage - Unknown message: %j`, pack);
         this.platform.log.warn(`[${this.getDeviceLabel()}] Warning: handleMessage - Unknown response from device`);
         break;
       }
@@ -1833,6 +1845,14 @@ export class GreeAirConditioner {
       failed?.();
       this.platform.log.error(`[${this.getDeviceLabel()}] sendMessage - Error:`, (err as Error).message);
     }
+  }
+
+  // Existing setters keep building the same packets. Await confirmation only on opted-in units.
+  private submit(command: Record<string, number>) {
+    if (this.controls) {
+      return this.controls.submit(command);
+    }
+    this.sendCommand(command);
   }
 
   sendCommand(cmd: Record<string, unknown>, failed?: () => void) {

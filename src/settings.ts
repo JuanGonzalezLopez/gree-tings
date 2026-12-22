@@ -54,6 +54,7 @@ export interface DeviceConfig {
   port?: number;
   ip?: string;
   fanControlEnabled?: boolean;
+  // Airmax additions are explicitly enabled per device or inherited from the default entry.
   autoFan?: boolean;
   quietFan?: boolean;
   turboFan?: boolean;

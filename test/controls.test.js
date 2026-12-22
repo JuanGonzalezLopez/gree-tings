@@ -241,9 +241,11 @@ test('cooling-only removes Heat and Auto, ignores remote Heat and restores cache
   }
   assert.deepEqual(sent, []);
   poll({ Mod: 4, Pow: 0 });
-  await ac.setActive(1);
+  const start = ac.setActive(1);
   assert.equal(sent[0].Mod, 1);
   assert.equal(sent[0].Pow, 1);
+  poll({ Mod: 1, Pow: 1 });
+  await start;
   setup({}, { Mod: 4 }, accessory);
   assert.deepEqual(target.props.validValues, [0, 1, 2]);
   assert.equal(hc.testCharacteristic(C.HeatingThresholdTemperature), true);
@@ -284,4 +286,81 @@ test('Homebridge cache round trip preserves original identity and reuses every s
   assert.equal(restored.getService(S.HeaterCooler).isPrimaryService, true);
   setup({}, {}, restored);
   assert.deepEqual(ids(restored), ids(setup().accessory));
+});
+
+test('opted-in units also confirm original power, speed and set point writes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { hc, sent, reply, poll } = setup({ autoFan: true });
+  const shutdown = hc.getCharacteristic(C.Active).handleSetRequest(0);
+  assert.deepEqual(sent[0], { Pow: 0 });
+  t.mock.timers.tick(2600);
+  await assert.rejects(shutdown);
+  const retry = hc.getCharacteristic(C.Active).handleSetRequest(0);
+  assert.deepEqual(sent[1], { Pow: 0 });
+  reply();
+  await retry;
+  poll({});
+  const temp = hc.getCharacteristic(C.CoolingThresholdTemperature).handleSetRequest(22);
+  reply();
+  await temp;
+  const fan = hc.getCharacteristic(C.RotationSpeed).handleSetRequest(2);
+  reply(undefined, 500);
+  await assert.rejects(fan);
+});
+
+test('invalid messages cannot confirm a write or crash the bound handler', async () => {
+  const { ac, toggle, reply, receive, accessory } = setup({ autoFan: true });
+  const change = toggle('autoFan').handleSetRequest(true);
+  ac.handleMessage(Buffer.from('{'), accessory.context.device);
+  receive({ t: 'res', r: 200, opt: ['WdSpd'], p: [] });
+  await assert.rejects(change);
+  assert.equal(ac.speed, 3);
+  const retry = toggle('autoFan').handleSetRequest(true);
+  reply();
+  await retry;
+});
+
+test('an unsupported Turbo sentinel does not block automatic speed or send Turbo', async () => {
+  const { sent, toggle, reply } = setup({ autoFan: true, turboFan: true }, { Tur: -1 });
+  await assert.rejects(toggle('turboFan').handleSetRequest(true));
+  const change = toggle('autoFan').handleSetRequest(true);
+  assert.deepEqual(sent[0], { WdSpd: 0 });
+  reply();
+  await change;
+});
+
+test('bridged v2 unit keeps its upstream envelope, silent window and response flow', async () => {
+  const { ac, accessory, socket, toggle } = setup({ autoFan: true });
+  const device = accessory.context.device;
+  device.encryptionVersion = 2;
+  device.mac = '01@000000000000';
+  ac.isSilentTime = () => true;
+  const packets = [];
+  socket.send = msg => packets.push(JSON.parse(msg));
+  const write = toggle('autoFan').handleSetRequest(true);
+  assert.equal(packets.length, 1);
+  const message = packets[0];
+  assert.equal(message.tcid, '000000000000');
+  assert.deepEqual(crypto.decrypt_v2(message.pack, message.tag), {
+    t: 'cmd', sub: '01', opt: ['WdSpd', 'Buzzer_ON_OFF'], p: [0, 1],
+  });
+  const response = crypto.encrypt_v2({ t: 'res', r: 200, opt: ['WdSpd'], val: [0] });
+  ac.handleMessage(Buffer.from(JSON.stringify(response)), device);
+  await write;
+  assert.equal(ac.speed, 0);
+});
+
+test('fan-only operation uses the upstream Fanv2 and leaves the manual slider independent', async () => {
+  const { accessory, sent, reply, ac } = setup({ fanControlEnabled: true, indoorFan: true });
+  const fan = accessory.getService(S.Fanv2);
+  const start = fan.getCharacteristic(C.Active).handleSetRequest(1);
+  assert.deepEqual(sent[0], { Mod: 3, Quiet: 0, Tur: 0 });
+  reply();
+  await start;
+  assert.equal(ac.mode, 3);
+  const stop = fan.getCharacteristic(C.Active).handleSetRequest(0);
+  assert.deepEqual(sent[1], { Pow: 0 });
+  reply();
+  await stop;
+  assert.equal(ac.power, false);
 });

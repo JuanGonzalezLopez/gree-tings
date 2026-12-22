@@ -5,7 +5,7 @@ import type { DeviceConfig } from './settings.js';
 import commands from './commands.js';
 
 type Command = Record<string, number>;
-type Pending = { expected: Command; timer?: NodeJS.Timeout; finish: (ok: boolean) => void };
+type Pending = { command: Command; expected: Command; timer?: NodeJS.Timeout; finish: (ok: boolean) => void };
 const { speed, quietMode, powerfulMode, mode, power, swingVertical, swingHorizontal } = commands;
 const allowed = new Map(Object.values(commands).filter(field => 'value' in field)
   .map(field => [field.code, Object.values(field.value) as number[]]));
@@ -23,13 +23,14 @@ export class Controls {
     private readonly config: DeviceConfig,
     private readonly state: Record<string, unknown>,
     private readonly send: (command: Command, failed: () => void) => void,
+    private readonly clearPending: (command: Command) => void,
   ) {
     this.addSwitch(config.autoFan, 'autoFan', 'Auto Fan', [speed.code],
       () => this.automatic, on => this.fanSpeed(on ? speed.value.auto : this.manual));
     this.addSwitch(config.quietFan, 'quietFan', 'Quiet Fan', [quietMode.code, speed.code],
-      () => this.state[quietMode.code] === quietMode.value.on, on => this.override(quietMode, on));
+      () => this.quiet, on => this.override(quietMode, on));
     this.addSwitch(config.turboFan, 'turboFan', 'Turbo Fan', [powerfulMode.code, speed.code],
-      () => this.state[powerfulMode.code] === powerfulMode.value.on && !this.state[quietMode.code], on => this.override(powerfulMode, on));
+      () => this.turbo && !this.quiet, on => this.override(powerfulMode, on));
     this.indoorFan();
     const { cool, heat, dry } = mode.value;
     this.binary(config.displayLight, 'displayLight', 'Display Light', [commands.light]);
@@ -114,14 +115,13 @@ export class Controls {
     const steps = this.steps;
     const percent = () => {
       const index = steps.indexOf(this.state[speed.code] as number);
-      return this.state[power.code] && !this.state[quietMode.code] && !this.state[powerfulMode.code] ?
+      return this.state[power.code] && !this.quiet && !this.turbo ?
         Math.round(100 * (index + 1) / steps.length) : 0;
     };
     const isActive = () => percent() > 0;
     const select = async (value: number) => {
-      this.check(fields);
-      this.require(this.state[power.code] === power.value.on);
-      if (value !== this.state[speed.code] || this.state[quietMode.code] || this.state[powerfulMode.code]) {
+      this.checkChange(fields);
+      if (value !== this.state[speed.code] || this.quiet || this.turbo) {
         await this.write(this.fanSpeed(value));
       }
     };
@@ -134,6 +134,7 @@ export class Controls {
       if (slider) {
         return slider;
       }
+      this.checkChange(fields);
       if (value !== isActive()) {
         await select(value ? this.manual : speed.value.auto);
       }
@@ -162,18 +163,26 @@ export class Controls {
   }
 
   get enabled() {
-    return this.refresh.length > 0;
+    return this.refresh.length > 0 || this.config.coolingOnly === true;
+  }
+
+  private get quiet() {
+    return this.columns.has(quietMode.code) && this.state[quietMode.code] === quietMode.value.on;
+  }
+
+  private get turbo() {
+    return this.columns.has(powerfulMode.code) && this.state[powerfulMode.code] === powerfulMode.value.on;
   }
 
   private get automatic() {
-    return this.state[speed.code] === speed.value.auto && !this.state[quietMode.code] && !this.state[powerfulMode.code];
+    return this.state[speed.code] === speed.value.auto && !this.quiet && !this.turbo;
   }
 
   private fanSpeed(value: number): Command {
     this.require(this.state[mode.code] !== mode.value.dry);
     const cmd: Command = {};
     for (const field of [quietMode, powerfulMode]) {
-      if (this.state[field.code]) {
+      if (this.supported([field.code]) && this.state[field.code] === field.value.on) {
         cmd[field.code] = field.value.off;
       }
     }
@@ -210,8 +219,7 @@ export class Controls {
       this.check(fields);
       return current();
     }).onSet(async value => {
-      this.check(fields);
-      this.require(this.state[power.code] === power.value.on);
+      this.checkChange(fields);
       if (current() !== Boolean(value)) {
         await this.write(change(Boolean(value)));
       }
@@ -221,6 +229,14 @@ export class Controls {
         characteristic.updateValue(current());
       }
     });
+  }
+
+  private checkChange(fields: string[]) {
+    this.check(fields);
+    this.require(this.state[power.code] === power.value.on);
+    for (const pending of this.pending) {
+      this.require(![...fields, power.code, mode.code].some(key => key in pending.command));
+    }
   }
 
   private require(ok: boolean) {
@@ -251,15 +267,30 @@ export class Controls {
   private write(expected: Command) {
     const keys = Object.keys(expected);
     this.check(keys);
+    return this.confirm(expected, expected);
+  }
+
+  // Preserve upstream payloads. For a compound power/mode change confirm
+  // its primary action even if firmware omits an ancillary setting.
+  submit(command: Command) {
+    const primary = [power.code, mode.code].filter(key => key in command);
+    const keys = primary.length ? primary : Object.keys(command).filter(key => this.columns.has(key) || key === speed.code ||
+      key === commands.targetTemperature.code || key === commands.units.code);
+    return this.confirm(command, Object.fromEntries((keys.length ? keys : Object.keys(command)).map(key => [key, command[key]])));
+  }
+
+  private confirm(command: Command, expected: Command) {
+    const keys = Object.keys(expected);
     for (const other of this.pending) {
-      this.require(!keys.some(key => key in other.expected));
+      this.require(!Object.keys(command).some(key => key in other.command));
     }
     return new Promise<void>((resolve, reject) => {
-      const entry: Pending = { expected, finish: (ok: boolean) => {
+      const entry: Pending = { command, expected, finish: (ok: boolean) => {
         if (!this.pending.delete(entry)) {
           return;
         }
         clearTimeout(entry.timer);
+        this.clearPending(command);
         if (ok) {
           resolve();
         } else {
@@ -270,7 +301,7 @@ export class Controls {
       entry.timer = setTimeout(() => entry.finish(false), 2500);
       this.pending.add(entry);
       try {
-        this.send({ ...expected }, () => entry.finish(false));
+        this.send({ ...command }, () => entry.finish(false));
       } catch {
         entry.finish(false);
       }
@@ -291,13 +322,14 @@ export class Controls {
       this.lastPoll = Date.now();
     }
     const value = this.state[speed.code] as number;
-    if (!this.state[quietMode.code] && !this.state[powerfulMode.code] && this.steps.includes(value)) {
+    if (!this.quiet && !this.turbo && this.steps.includes(value)) {
       this.manual = value;
     }
     for (const entry of this.pending) {
       const fields = Object.keys(entry.expected);
       if (fields.every(key => keys.includes(key))) {
-        const matches = fields.every(key => this.state[key] === entry.expected[key]);
+        const matches = fields.every(key => this.state[key] === entry.expected[key]) &&
+          (entry.expected[speed.code] !== speed.value.auto || this.automatic);
         if (matches || !poll) {
           entry.finish(matches);
         }
