@@ -3,7 +3,7 @@
   "displayName": "GREE Air Conditioner",
   "type": "module",
   "version": "2.3.2",
-  "private": false,
+  "private": true,
   "description": "Control GREE Air Conditioners from Homebridge",
   "author": "Peter Eiben",
   "license": "Apache-2.0",
@@ -35,7 +35,8 @@
     "lint": "eslint . --max-warnings=0",
     "prepublishOnly": "npm run lint && npm run build",
     "watch": "npm run build && npm link && nodemon",
-    "global": "npm run build && npm link"
+    "global": "npm run build && npm link",
+    "test": "npm run build && node --test"
   },
   "dependencies": {
     "homebridge-lib": "^8.0.1"
@@ -45,7 +46,7 @@
     "@types/node": "^25.6.2",
     "eslint": "^10.3.0",
     "genversion": "^3.2.0",
-    "homebridge": "^2.0.1",
+    "homebridge": "2.6.0",
     "nodemon": "^3.1.14",
     "rimraf": "^6.1.3",
     "ts-node": "^10.9.2",

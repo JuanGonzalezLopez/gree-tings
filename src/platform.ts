@@ -1,7 +1,6 @@
 import dgram, { Socket } from 'dgram';
 import crypto from './crypto.js';
 import type { API, Characteristic, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
-import { Categories } from 'homebridge';
 import { networkInterfaces } from 'os';
 import { readFileSync } from 'fs';
 
@@ -554,7 +553,7 @@ export class GreeACPlatform implements DynamicPlatformPlugin {
     if (!accessory) {
       this.log.debug(`Creating new accessory ${deviceInfo.mac} with name ${deviceName} ...`);
       const uuid = this.api.hap.uuid.generate(deviceInfo.mac);
-      accessory = new this.api.platformAccessory(deviceName, uuid, Categories.AIR_CONDITIONER);
+      accessory = new this.api.platformAccessory(deviceName, uuid, this.api.hap.Categories.AIR_CONDITIONER);
       accessory.bound = false;
       accessory.registered = false;
 
@@ -566,7 +565,7 @@ export class GreeACPlatform implements DynamicPlatformPlugin {
     if (!accessory_ts && deviceConfig.temperatureSensor === TS_TYPE.separate) {
       this.log.debug(`Creating new accessory ${deviceInfo.mac}_ts with name ${tsDeviceName} ...`);
       const uuid = this.api.hap.uuid.generate(deviceInfo.mac + '_ts');
-      accessory_ts = new this.api.platformAccessory(tsDeviceName, uuid, Categories.SENSOR);
+      accessory_ts = new this.api.platformAccessory(tsDeviceName, uuid, this.api.hap.Categories.SENSOR);
       accessory_ts.registered = false;
 
       this.devices[deviceInfo.mac + '_ts'] = accessory_ts;
