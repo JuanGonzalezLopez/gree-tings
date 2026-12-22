@@ -364,3 +364,29 @@ test('fan-only operation uses the upstream Fanv2 and leaves the manual slider in
   await stop;
   assert.equal(ac.power, false);
 });
+
+test('Fan Speed migrates cached names in place and publishes five manual steps', async () => {
+  const config = { indoorFan: true };
+  const { accessory } = setup(config);
+  const fan = accessory.getServiceById(S.Fan, 'gree-indoorFan');
+  fan.displayName = 'Manual Fan Speed';
+  fan.updateCharacteristic(C.Name, fan.displayName);
+  fan.updateCharacteristic(C.ConfiguredName, fan.displayName);
+  const { reply, sent } = setup(config, { WdSpd: 0 }, accessory);
+  assert.equal(accessory.getServiceById(S.Fan, 'gree-indoorFan'), fan);
+  assert.equal(fan.displayName, 'Fan Speed');
+  assert.equal(fan.getCharacteristic(C.Name).value, 'Fan Speed');
+  assert.equal(fan.getCharacteristic(C.ConfiguredName).value, 'Fan Speed');
+  const slider = fan.getCharacteristic(C.RotationSpeed);
+  assert.equal(slider.props.minStep, 20);
+  for (let step = 1; step <= 5; step++) {
+    const change = slider.handleSetRequest(step * 20);
+    assert.deepEqual(sent.at(-1), { WdSpd: step });
+    reply();
+    await change;
+    assert.equal(slider.value, step * 20);
+  }
+  fan.updateCharacteristic(C.ConfiguredName, 'My Fan');
+  setup(config, {}, accessory);
+  assert.equal(fan.getCharacteristic(C.ConfiguredName).value, 'My Fan');
+});

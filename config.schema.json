@@ -547,7 +547,7 @@
               "key": "devices[].fanControlEnabled",
               "flex": "1 1 50%",
               "title": "Fan-only operating mode",
-              "description": "Runs the fan without cooling. For speed during cooling, use Manual Fan Speed.",
+              "description": "Runs the fan without cooling. For speed during cooling, use Fan Speed.",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"
               }
@@ -582,7 +582,7 @@
             {
               "key": "devices[].indoorFan",
               "flex": "1 1 50%",
-              "title": "Manual Fan Speed",
+              "title": "Fan Speed",
               "description": "Adds a fan slider without changing mode. Off selects automatic speed.",
               "condition": {
                 "functionBody": "return (model.devices && model.devices[arrayIndices] && model.devices[arrayIndices].mac && /^([a-f0-9]{12}|default|[a-f0-9]+@[a-f0-9]{12})$/.test(model.devices[arrayIndices].mac) && model.devices[arrayIndices].disabled !== true);"

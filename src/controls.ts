@@ -104,15 +104,26 @@ export class Controls {
   // On means manual override. Releasing it restores automatic speed.
   // Home may send On and RotationSpeed in the same write request.
   private indoorFan() {
-    const fan = this.service(this.config.indoorFan, this.platform.Service.Fan, 'indoorFan', 'Manual Fan Speed');
+    const fan = this.service(this.config.indoorFan, this.platform.Service.Fan, 'indoorFan', 'Fan Speed');
     if (!fan) {
       return;
     }
     const c = this.platform.Characteristic;
+    // Upgrade existing tiles in place, keeping user-assigned names and service IDs.
+    const oldLabel = 'Manual Fan Speed';
+    if (fan.displayName === oldLabel) {
+      fan.displayName = 'Fan Speed';
+    }
+    for (const name of [c.Name, c.ConfiguredName]) {
+      const label = fan.getCharacteristic(name);
+      if (!label.value || label.value === oldLabel) {
+        label.updateValue('Fan Speed');
+      }
+    }
     const active = fan.getCharacteristic(c.On);
-    const rotation = fan.getCharacteristic(c.RotationSpeed).setProps({ minStep: 1 });
     const fields = [speed.code];
     const steps = this.steps;
+    const rotation = fan.getCharacteristic(c.RotationSpeed).setProps({ minStep: 100 / steps.length });
     const percent = () => {
       const index = steps.indexOf(this.state[speed.code] as number);
       return this.state[power.code] && !this.quiet && !this.turbo ?

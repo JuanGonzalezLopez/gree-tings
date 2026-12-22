@@ -18,7 +18,7 @@ For a discovered device without an entry, use its existing MAC from the UI or de
 | Device option | Apple Home behavior | Protocol |
 | --- | --- | --- |
 | `autoFan` | Auto Fan off restores the last observed manual speed since startup, initially medium. | WdSpd 0 |
-| `indoorFan` | Manual Fan Speed adjusts speed in the current mode. Its On switch selects manual speed. Off or zero releases manual control to Auto. It shows off during Quiet, Turbo or Auto. | WdSpd 1, 3, 5 or all five steps |
+| `indoorFan` | Fan Speed adjusts speed in the current mode. Its On switch selects manual speed. Off or zero releases manual control to Auto. It shows off during Quiet, Turbo or Auto. | WdSpd 1, 3, 5 or all five steps |
 | `quietFan` / `turboFan` | Separate switches for Cool and Heat. Turning off an override restores manual speed. | Quiet 2 with low, Tur 1 with high |
 | `fanControlEnabled` | Existing fan-only service. Can power on and stop cooling. Turning it off in fan-only mode powers down. | Mod 3 |
 | `displayLight` | Display indicators | Lig |
@@ -31,7 +31,7 @@ For a discovered device without an entry, use its existing MAC from the UI or de
 | `verticalAngles` / `horizontalAngles` | Each adds five named positions, highest to lowest or left to right. Selecting one replaces swing or the previous position. Off returns to default. | Same vane fields, 2 through 6 |
 | `coolingOnly` | Only Cool is offered on HeaterCooler. Removes the heating threshold and operating-mode Auto, which could call for heat. Auto Fan remains available. Remote Heat or Auto appears inactive. Selecting climate power again requests Cool. | No hardware change just from enabling the option |
 
-The new switch and slider writes require fresh status from a running unit. Fan speed changes are blocked in Dry. The original power, fan-only, swing and climate slider remain available. Manual speed rounds to the nearest supported step. Power on first and wait for confirmation before changing optional settings in a scene. Avoid requesting opposing changes together.
+The new switch and slider writes require fresh status from a running unit. Fan speed changes are blocked in Dry. The original power, fan-only, swing and climate slider remain available. Fan Speed advertises equal steps (20%, 40%, 60%, 80%, 100% on five-speed units) and rounds writes to the nearest supported speed. Home chooses slider orientation and whether to show a caption. The plugin updates the default service name in place, but Home may cache a local name. Power on first and wait for confirmation before changing optional settings in a scene. Avoid requesting opposing changes together.
 
 All services share one accessory per AC with HeaterCooler primary. Where Home offers **Show as Separate Tiles** in accessory settings, use that choice for faster access. Home controls layout, names, slider placement and grouping. This plugin cannot move controls into the native HeaterCooler screen. New service names are English and can be renamed in Home. UI configuration labels follow the selected plugin language.
 
