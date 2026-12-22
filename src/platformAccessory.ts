@@ -1,3 +1,5 @@
+// Airmax fork integrates optional services with the original command and status paths.
+import { Controls } from './controls.js';
 import dgram from 'dgram';
 import type { CharacteristicValue, Service } from 'homebridge';
 
@@ -15,6 +17,7 @@ import commands from './commands.js';
  * Each accessory may expose multiple services of different service types.
  */
 export class GreeAirConditioner {
+  private controls?: Controls;
   private HeaterCooler?: Service;
   private TemperatureSensor?: Service;
   private Fan?: Service;
@@ -209,6 +212,11 @@ export class GreeAirConditioner {
       }
     }
 
+    this.controls = new Controls(this.platform, this.accessory, this.deviceConfig, this.status,
+      (command, failed) => this.sendCommand(command, failed));
+    if (!this.controls.enabled) {
+      this.controls = undefined;
+    }
     this.HeaterCooler.setPrimaryService(true);
     this.TemperatureSensor?.setPrimaryService(false);
     this.Fan?.setPrimaryService(false);
@@ -1649,6 +1657,10 @@ export class GreeAirConditioner {
         break;
       case 'dat': // package type is device status
         if (this.accessory.bound){
+          if ((this.controls && pack.r !== undefined && pack.r !== 200) || !Array.isArray(pack.cols) || !Array.isArray(pack.dat) ||
+            pack.cols.length !== pack.dat.length) {
+            return;
+          }
           let invalidTempFromDevice = false;
           pack.cols.forEach((col: string, i: number) => {
             if (col === commands.temperature.code && (pack.dat[i] <= 0 || pack.dat[i] >= 100)) {
@@ -1692,14 +1704,20 @@ export class GreeAirConditioner {
             }
           }
           this.updateStatus(pack.cols as string[]);
+          this.controls?.observe(pack.cols, true);
         }
         break;
       case 'res': // package type is response
         if (this.accessory.bound){
-          this.platform.log.debug(`[${this.getDeviceLabel()}] Device response`, pack.opt, pack.p || pack.val);
+          const values = this.controls ? pack.val ?? pack.p : pack.p ?? pack.val;
+          if ((this.controls && pack.r !== undefined && pack.r !== 200) || !Array.isArray(pack.opt) || !Array.isArray(values) ||
+            values.length !== pack.opt.length) {
+            this.controls?.rejectResponse(Array.isArray(pack.opt) ? pack.opt : undefined);
+            return;
+          }
           const updatedParams = [] as Array<string>;
           pack.opt.forEach((opt: string, i: number) => {
-            const value: number = pack.p !== undefined ? pack.p[i] : pack.val[i];
+            const value: number = values[i];
             if (this.status[opt] !== value) {
               const cmd = this.getCommandName(commands, opt) || opt;
               const oldval = this.getValueName(commands, opt, (this.status[opt] as number)) || this.status[opt];
@@ -1720,6 +1738,7 @@ export class GreeAirConditioner {
             this.platform.log.info(`[${this.getDeviceLabel()}] Device updated (%j)`, updatedParams);
           }
           this.updateStatus(pack.opt as string[]);
+          this.controls?.observe(pack.opt, false);
         }
         break;
       default:
@@ -1730,7 +1749,7 @@ export class GreeAirConditioner {
     }
   };
 
-  sendMessage(message: unknown) {
+  sendMessage(message: unknown, failed?: () => void) {
     this.platform.log.debug(`[${this.getDeviceLabel()}] sendMessage - Package -> %j`, message);
     this.platform.log.debug(`[${this.getDeviceLabel()}] sendMessage -> Encryption version: %i`,
       this.accessory.context.device.encryptionVersion);
@@ -1744,6 +1763,7 @@ export class GreeAirConditioner {
       tag = encrypted.tag;
     } else {
       this.platform.log.warn(`[${this.getDeviceLabel()}] Warning: sendMessage -> Unsupported encryption version`);
+      failed?.();
       return;
     }
     const payload = (tag === '') ? {
@@ -1771,13 +1791,19 @@ export class GreeAirConditioner {
         msg,
         this.accessory.context.device.port,
         this.accessory.context.device.address,
+        failed ? error => {
+          if (error) {
+            failed();
+          }
+        } : undefined,
       );
     } catch (err) {
+      failed?.();
       this.platform.log.error(`[${this.getDeviceLabel()}] sendMessage - Error:`, (err as Error).message);
     }
   }
 
-  sendCommand(cmd: Record<string, unknown>) {
+  sendCommand(cmd: Record<string, unknown>, failed?: () => void) {
     if (this.isSilentTime()) {
       // add buzzer off command if current time is in silent time range
       cmd[commands.buzzer.code] = commands.buzzer.value.off;
@@ -1800,7 +1826,7 @@ export class GreeAirConditioner {
     if (keys.includes(commands.mode.code)) {
       this.modePending = (values[keys.indexOf(commands.mode.code)] as number);
     }
-    this.sendMessage(message);
+    this.sendMessage(message, failed);
   }
 
   requestDeviceStatus() {

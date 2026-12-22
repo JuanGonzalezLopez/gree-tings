@@ -54,6 +54,7 @@ export interface DeviceConfig {
   port?: number;
   ip?: string;
   fanControlEnabled?: boolean;
+  autoFan?: boolean;
   silentTimeRange?: string;
 }
 
