@@ -171,3 +171,55 @@ for (const speedSteps of [3, 5]) {
     assert.equal(accessory.getServiceById(S.Fan, 'gree-indoorFan'), undefined);
   });
 }
+
+test('paired Sleep and auxiliary switches use supported fields and independent acknowledgments', async () => {
+  const config = { displayLight: true, sleepMode: true, energySaving: true, health: true, xFanSwitch: true };
+  const { toggle, sent, reply, poll } = setup(config, { Lig: 0, SwhSlp: 0, SlpMod: 0, SvSt: 0, Health: 0, Blo: 0 });
+  const results = Object.keys(config).map(id => toggle(id).handleSetRequest(true));
+  assert.deepEqual(sent, [{ Lig: 1 }, { SwhSlp: 1, SlpMod: 1 }, { SvSt: 1 }, { Health: 1 }, { Blo: 1 }]);
+  for (const values of [...sent].reverse()) {
+    reply(values);
+  }
+  await Promise.all(results);
+  poll({ Mod: 3, Lig: 0, Blo: 0, Health: -1 });
+  assert.equal(toggle('displayLight').value, false);
+  await assert.rejects(toggle('xFanSwitch').handleSetRequest(true));
+  await assert.rejects(toggle('health').handleSetRequest(true));
+  await assert.rejects(toggle('sleepMode').handleSetRequest(true));
+  assert.equal(sent.length, 5);
+});
+
+test('Dry clears incompatible overrides and returns to COOL with no power command', async () => {
+  const { sent, reply, toggle, hc } = setup({ dryMode: true }, { Tur: 1, SvSt: 1, Blo: 0 });
+  const dry = toggle('dryMode');
+  const start = dry.handleSetRequest(true);
+  assert.deepEqual(sent[0], { Mod: 2, Tur: 0, SvSt: 0, Blo: 1 });
+  reply();
+  await start;
+  assert.equal(hc.getCharacteristic(C.Active).value, 0);
+  assert.equal(hc.getCharacteristic(C.CurrentHeaterCoolerState).value, 0);
+  const stop = dry.handleSetRequest(false);
+  assert.deepEqual(sent[1], { Mod: 1 });
+  reply();
+  await stop;
+  assert.equal(hc.getCharacteristic(C.Active).value, 1);
+});
+
+test('vanes have independent named presets and remote updates clear old selections', async () => {
+  const { toggle, sent, reply, poll, hc } = setup({
+    verticalSwing: true, horizontalSwing: true, verticalAngles: true, horizontalAngles: true,
+  }, { SwUpDn: 9, SwingLfRig: 1 });
+  assert.equal(toggle('verticalSwing').value, true);
+  const vertical = toggle('vertical2').handleSetRequest(true);
+  const horizontal = toggle('horizontal6').handleSetRequest(true);
+  assert.deepEqual(sent, [{ SwUpDn: 2 }, { SwingLfRig: 6 }]);
+  reply(sent[0]);
+  reply(sent[1]);
+  await Promise.all([vertical, horizontal]);
+  assert.equal(hc.getCharacteristic(C.SwingMode).value, 0);
+  assert.equal(toggle('horizontalSwing').value, false);
+  poll({ SwUpDn: 1, SwingLfRig: 4 });
+  assert.equal(toggle('vertical2').value, false);
+  assert.equal(toggle('horizontal6').value, false);
+  assert.equal(toggle('horizontal4').value, true);
+});

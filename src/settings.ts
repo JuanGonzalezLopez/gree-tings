@@ -58,6 +58,16 @@ export interface DeviceConfig {
   quietFan?: boolean;
   turboFan?: boolean;
   indoorFan?: boolean;
+  displayLight?: boolean;
+  xFanSwitch?: boolean;
+  sleepMode?: boolean;
+  health?: boolean;
+  energySaving?: boolean;
+  dryMode?: boolean;
+  verticalSwing?: boolean;
+  horizontalSwing?: boolean;
+  verticalAngles?: boolean;
+  horizontalAngles?: boolean;
   silentTimeRange?: string;
 }
 

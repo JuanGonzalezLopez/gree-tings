@@ -6,7 +6,9 @@ import commands from './commands.js';
 
 type Command = Record<string, number>;
 type Pending = { expected: Command; timer?: NodeJS.Timeout; finish: (ok: boolean) => void };
-const { speed, quietMode, powerfulMode, mode, power } = commands;
+const { speed, quietMode, powerfulMode, mode, power, swingVertical, swingHorizontal } = commands;
+const allowed = new Map(Object.values(commands).filter(field => 'value' in field)
+  .map(field => [field.code, Object.values(field.value) as number[]]));
 
 export class Controls {
   private readonly refresh: (() => void)[] = [];
@@ -29,6 +31,56 @@ export class Controls {
     this.addSwitch(config.turboFan, 'turboFan', 'Turbo Fan', [powerfulMode.code, speed.code],
       () => this.state[powerfulMode.code] === powerfulMode.value.on && !this.state[quietMode.code], on => this.override(powerfulMode, on));
     this.indoorFan();
+    const { cool, heat, dry } = mode.value;
+    this.binary(config.displayLight, 'displayLight', 'Display Light', [commands.light]);
+    this.binary(config.health, 'health', 'Health Ionizer', [commands.health]);
+    this.binary(config.xFanSwitch, 'xFanSwitch', 'X Fan', [commands.xFan], [cool, dry]);
+    this.binary(config.energySaving, 'energySaving', 'Energy Saving', [commands.energySaving], [cool]);
+    this.binary(config.sleepMode, 'sleepMode', 'Sleep Mode', [commands.sleepMode, commands.sleep], [cool, heat, dry]);
+    this.addSwitch(config.dryMode, 'dryMode', 'Dry Mode', [mode.code],
+      () => this.state[mode.code] === dry, on => this.dry(on));
+    this.vanes(config.verticalSwing, config.verticalAngles, 'vertical', 'Vertical', swingVertical,
+      ['Highest', 'Upper', 'Middle', 'Lower', 'Lowest']);
+    this.vanes(config.horizontalSwing, config.horizontalAngles, 'horizontal', 'Horizontal', swingHorizontal,
+      ['Left', 'Inner Left', 'Center', 'Inner Right', 'Right']);
+  }
+
+  private binary(enabled: boolean | undefined, id: string, label: string, fields: typeof commands.light[], modes?: number[]) {
+    this.addSwitch(enabled, id, label, fields.map(field => field.code),
+      () => fields.every(field => this.state[field.code] === field.value.on),
+      on => {
+        this.require(!on || !modes || modes.includes(this.state[mode.code] as number));
+        return Object.fromEntries(fields.map(field => [field.code, on ? field.value.on : field.value.off]));
+      });
+  }
+
+  private dry(on: boolean) {
+    const cmd: Command = { [mode.code]: on ? mode.value.dry : mode.value.cool };
+    if (on) {
+      for (const field of [quietMode, powerfulMode, commands.energySaving]) {
+        if (this.supported([field.code]) && this.state[field.code] === field.value.on) {
+          cmd[field.code] = field.value.off;
+        }
+      }
+      if (this.config.xFanEnabled && !this.config.xFanSwitch && this.supported([commands.xFan.code]) && !this.state[commands.xFan.code]) {
+        cmd[commands.xFan.code] = commands.xFan.value.on;
+      }
+    }
+    return cmd;
+  }
+
+  private vanes(swing: boolean | undefined, angles: boolean | undefined, id: string, label: string,
+    field: typeof swingVertical, names: string[]) {
+    const { code, value } = field;
+    this.addSwitch(swing, id + 'Swing', label + ' Swing', [code],
+      () => this.state[code] === value.full || (field === swingVertical && (this.state[code] as number) >= value.swingLowest),
+      on => ({ [code]: on ? value.full : value.default }));
+    const first = field === swingVertical ? value.fixedHighest : value.left;
+    names.forEach((name, index) => {
+      const position = first + index;
+      this.addSwitch(angles, id + position, label + ' ' + name, [code],
+        () => this.state[code] === position, on => ({ [code]: on ? position : value.default }));
+    });
   }
 
   private override(field: typeof quietMode, on: boolean) {
@@ -179,7 +231,8 @@ export class Controls {
   }
 
   private supported(fields: string[]) {
-    return [power.code, mode.code, ...fields].every(key => this.columns.has(key) && Number.isInteger(this.state[key]));
+    return [power.code, mode.code, ...fields].every(key => this.columns.has(key) &&
+      allowed.get(key)?.includes(this.state[key] as number));
   }
 
   private check(fields: string[]) {

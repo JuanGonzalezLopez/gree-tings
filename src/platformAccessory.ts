@@ -818,6 +818,10 @@ export class GreeAirConditioner {
 
   // device functions
 
+  private get automaticXFan() {
+    return this.deviceConfig.xFanEnabled && !this.deviceConfig.xFanSwitch;
+  }
+
   get power(): boolean {
     return (this.status[commands.power.code] === commands.power.value.on);
   }
@@ -847,7 +851,7 @@ export class GreeAirConditioner {
         if (this.mode !== commands.mode.value.cool) {
           command[commands.mode.code] = commands.mode.value.cool;
           logValue += (logValue ? ', ' : '') + 'mode -> ' + this.getKeyName(commands.mode.value, commands.mode.value.cool);
-          if (this.deviceConfig.xFanEnabled && (this.status[commands.xFan.code] || commands.xFan.value.off) !== commands.xFan.value.on) {
+          if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.off) !== commands.xFan.value.on) {
             // turn on xFan in Cool mode if xFan is enabled for this device
             logValue += (logValue ? ', ' : '') + 'xFan -> ' + this.getKeyName(commands.xFan.value, commands.xFan.value.on);
             command[commands.xFan.code] = commands.xFan.value.on;
@@ -858,7 +862,7 @@ export class GreeAirConditioner {
         if (this.mode !== commands.mode.value.heat) {
           command[commands.mode.code] = commands.mode.value.heat;
           logValue += (logValue ? ', ' : '') + 'mode -> ' + this.getKeyName(commands.mode.value, commands.mode.value.heat);
-          if (this.deviceConfig.xFanEnabled && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off) {
+          if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off) {
             // turn off xFan in unsupported modes (only Cool and Dry modes support xFan)
             logValue += (logValue ? ', ' : '') + 'xFan -> ' + this.getKeyName(commands.xFan.value, commands.xFan.value.off);
             command[commands.xFan.code] = commands.xFan.value.off;
@@ -869,7 +873,7 @@ export class GreeAirConditioner {
         if (this.mode !== commands.mode.value.auto) {
           command[commands.mode.code] = commands.mode.value.auto;
           logValue += (logValue ? ', ' : '') + 'mode -> ' + this.getKeyName(commands.mode.value, commands.mode.value.auto);
-          if (this.deviceConfig.xFanEnabled && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off) {
+          if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off) {
             // turn off xFan in unsupported modes (only Cool and Dry modes support xFan)
             logValue += (logValue ? ', ' : '') + 'xFan -> ' + this.getKeyName(commands.xFan.value, commands.xFan.value.off);
             command[commands.xFan.code] = commands.xFan.value.off;
@@ -1087,12 +1091,12 @@ export class GreeAirConditioner {
     }
     let logValue = 'mode -> ' + this.getKeyName(commands.mode.value, value);
     const command: Record<string, unknown> = { [commands.mode.code]: value };
-    if (this.deviceConfig.xFanEnabled && (this.status[commands.xFan.code] || commands.xFan.value.off) !== commands.xFan.value.on &&
+    if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.off) !== commands.xFan.value.on &&
       [commands.mode.value.cool, commands.mode.value.dry].includes(value)) {
       // turn on xFan in Cool and Dry mode if xFan is enabled for this device
       logValue += ', xFan -> ' + this.getKeyName(commands.xFan.value, commands.xFan.value.on);
       command[commands.xFan.code] = commands.xFan.value.on;
-    } else if (this.deviceConfig.xFanEnabled && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off &&
+    } else if (this.automaticXFan && (this.status[commands.xFan.code] || commands.xFan.value.on) !== commands.xFan.value.off &&
       ![commands.mode.value.cool, commands.mode.value.dry].includes(value)) {
       // turn off xFan in unsupported modes (only Cool and Dry modes support xFan)
       logValue += ', xFan -> ' + this.getKeyName(commands.xFan.value, commands.xFan.value.off);
@@ -1422,7 +1426,10 @@ export class GreeAirConditioner {
         .updateValue(fanActive ? this.platform.Characteristic.Active.ACTIVE : this.platform.Characteristic.Active.INACTIVE);
     }
     // Current Heater-Cooler State
-    if (props.includes(commands.mode.code)) {
+    if (this.controls && !hcActive && (props.includes(commands.mode.code) || props.includes(commands.power.code))) {
+      this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.CurrentHeaterCoolerState)
+        .updateValue(this.platform.Characteristic.CurrentHeaterCoolerState.INACTIVE);
+    } else if (props.includes(commands.mode.code) || (this.controls && props.includes(commands.power.code))) {
       if (this.power) {
         switch (this.mode) {
         case commands.mode.value.cool:
@@ -1555,6 +1562,9 @@ export class GreeAirConditioner {
       this.platform.log.debug(`[${this.getDeviceLabel()}] updateStatus (Swing Mode) ->`, logValue);
       this.HeaterCooler?.getCharacteristic(this.platform.Characteristic.SwingMode)
         .updateValue(swing);
+      if (this.controls) {
+        this.Fan?.getCharacteristic(this.platform.Characteristic.SwingMode).updateValue(swing);
+      }
     }
     // Heater-Cooler Rotation Speed
     if (hcActive) {
